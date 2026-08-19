@@ -1,0 +1,561 @@
+#!/usr/bin/env python3
+"""
+SIEM Dashboard - Unified monitoring for Wazuh, Suricata, TheHive, and Cortex
+"""
+
+import os
+import json
+import re
+import subprocess
+import psutil
+from datetime import datetime
+from pathlib import Path
+from flask import Flask, render_template, jsonify
+
+app = Flask(__name__)
+
+STATE_DIR = "/etc/siem-installer"
+CASE_MGMT_DIR = "/opt/case-management"
+LOG_FILE = "/var/log/install-siem.log"
+
+
+@app.route("/")
+def dashboard():
+    return render_template("dashboard.html")
+
+
+def _installed_components():
+    installed_file = Path(STATE_DIR) / "installed_components"
+    if installed_file.exists():
+        try:
+            return [line.strip() for line in installed_file.read_text().splitlines() if line.strip()]
+        except Exception:
+            return []
+    return []
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+def _run(cmd, **kwargs):
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=10, **kwargs)
+        return result
+    except Exception:
+        return None
+
+
+def _is_service_active(name):
+    r = _run(["systemctl", "is-active", "--quiet", name])
+    if r is None:
+        return False
+    if r.returncode == 0:
+        return True
+    if "permission denied" in (r.stderr or "").lower():
+        return "unknown"
+    return False
+
+
+def _docker_run(args):
+    return _run(["docker"] + args)
+
+
+def _read_file_safe(path, lines=100):
+    p = Path(path)
+    if not p.exists():
+        return []
+    try:
+        text = p.read_text(errors="replace")
+        all_lines = text.splitlines()
+        return all_lines[-lines:] if len(all_lines) > lines else all_lines
+    except Exception:
+        return []
+
+
+# ---------------------------------------------------------------------------
+# Wazuh monitoring
+# ---------------------------------------------------------------------------
+def _get_wazuh_credentials():
+    tar_path = Path(STATE_DIR) / "wazuh-credentials" / "wazuh-install-files.tar"
+    if not tar_path.exists():
+        return None
+    r = _run(["tar", "-O", "-xvf", str(tar_path), "wazuh-install-files/wazuh-passwords.txt"])
+    if r and r.returncode == 0:
+        m = re.search(r"admin\s*[:=]\s*(\S+)", r.stdout)
+        if m:
+            return m.group(1)
+    return None
+
+
+def _get_wazuh_api_base():
+    if _is_service_active("wazuh-dashboard") is True:
+        return "https://localhost:9200"
+    if _is_service_active("wazuh-indexer") is True:
+        return "https://localhost:9200"
+    return None
+
+
+def get_wazuh_summary():
+    components = _installed_components()
+    if "wazuh" not in components:
+        return {"installed": False, "running": False, "url": "https://localhost:9200", "details": {}}
+
+    installed = True
+    dashboard = _is_service_active("wazuh-dashboard")
+    indexer = _is_service_active("wazuh-indexer")
+    manager = _is_service_active("wazuh-manager")
+    running = dashboard is True or manager is True
+
+    agent_count = 0
+    enabled_agents = 0
+    active_agents = 0
+    wazuh_agents_path = Path("/var/ossec/queue/agents")
+    if wazuh_agents_path.exists():
+        try:
+            agents = [f for f in wazuh_agents_path.iterdir() if f.is_file()]
+            agent_count = len(agents)
+            enabled_agents = agent_count
+        except Exception:
+            pass
+
+    api_base = _get_wazuh_api_base()
+    credential_status = "found" if _get_wazuh_credentials() else "not found (manual login required)"
+
+    return {
+        "installed": installed,
+        "running": running,
+        "url": "https://localhost:9200",
+        "details": {
+            "dashboard": dashboard,
+            "indexer": indexer,
+            "manager": manager,
+            "agents_total": agent_count,
+            "agents_enabled": enabled_agents,
+            "api_base": api_base,
+            "credentials": credential_status,
+        },
+    }
+
+
+def get_wazuh_alerts(limit=50):
+    alerts = []
+    candidates = [
+        Path("/var/ossec/logs/alerts/alerts.json"),
+        Path("/var/log/suricata/eve.json"),
+    ]
+    for path in candidates:
+        if not path.exists():
+            continue
+        try:
+            lines = path.read_text(errors="replace").splitlines()
+            for line in lines[-limit:]:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    obj = json.loads(line)
+                except json.JSONDecodeError:
+                    alerts.append({"source": path.name, "raw": line[:200]})
+                    continue
+                event = {"source": path.name, "timestamp": obj.get("timestamp", ""), "rule": None, "level": None, "description": None, "src_ip": None, "dst_ip": None}
+                if path.name == "eve.json":
+                    event_type = obj.get("event_type") or obj.get("event")
+                    event["rule"] = event_type
+                    event["level"] = obj.get("severity")
+                    event["description"] = obj.get("alert", {}).get("signature", event_type)
+                    src = obj.get("src_ip")
+                    dst = obj.get("dest_ip") or obj.get("dst_ip")
+                    event["src_ip"] = src
+                    event["dst_ip"] = dst
+                else:
+                    event["rule"] = obj.get("rule", {}).get("id") or obj.get("rule_id")
+                    event["level"] = obj.get("rule", {}).get("level")
+                    event["description"] = obj.get("rule", {}).get("mail", {}).get("subject") or obj.get("decoder", {}).get("name")
+                    event["src_ip"] = obj.get("srcip")
+                    event["dst_ip"] = obj.get("dstip")
+                alerts.append(event)
+            if alerts:
+                break
+        except Exception:
+            continue
+    return alerts[-limit:]
+
+
+# ---------------------------------------------------------------------------
+# Suricata monitoring
+# ---------------------------------------------------------------------------
+def get_suricata_stats():
+    stats_path = Path("/var/log/suricata/stats.log")
+    if not stats_path.exists():
+        return None
+    try:
+        lines = stats_path.read_text(errors="replace").splitlines()
+        for line in reversed(lines[-200:]):
+            if line.startswith("|-") or not line.strip():
+                continue
+            if line.startswith("|") and "decoder" in line.lower():
+                parts = [p.strip() for p in line.strip().strip("|").split("|")]
+                return {
+                    "decoder_events": parts[1] if len(parts) > 1 else "",
+                    "decoder_packets": parts[2] if len(parts) > 2 else "",
+                    "source": "stats.log",
+                }
+    except Exception:
+        pass
+    return None
+
+
+def get_suricata_stats_json():
+    stats = {"uptime": None, "capture": {}}
+    stats_path = Path("/var/log/suricata/stats.log")
+    if not stats_path.exists():
+        return stats
+    try:
+        text = stats_path.read_text(errors="replace")
+        for key in ["uptime", "pcap_cnt", "pkts", "drop", "overrun", "errors"]:
+            m = re.search(rf"{re.escape(key)}\s*[:=]\s*(\S+)", text, re.IGNORECASE)
+            if m:
+                stats["capture"][key] = m.group(1)
+                if key == "uptime" and not stats["uptime"]:
+                    stats["uptime"] = m.group(1)
+    except Exception:
+        pass
+    return stats
+
+
+def get_suricata_alerts(limit=50):
+    if not Path("/var/log/suricata/eve.json").exists():
+        return []
+    return get_wazuh_alerts(limit)
+
+
+# ---------------------------------------------------------------------------
+# Docker / Case management / TheHive / Cortex
+# ---------------------------------------------------------------------------
+def get_docker_status():
+    if not _docker_run(["--version"]):
+        return {"installed": False, "running": False, "containers": []}
+
+    installed = True
+    running = True
+    containers = []
+    r = _docker_run(["ps", "--format", "{{.Names}}|{{.Status}}|{{.Ports}}"])
+    if r and r.returncode == 0:
+        for line in r.stdout.strip().splitlines():
+            if not line.strip():
+                continue
+            name, status, ports = (line + "||").split("|", 2)
+            containers.append({"name": name.strip(), "status": status.strip(), "ports": ports.strip()})
+
+    return {"installed": installed, "running": running, "containers": containers}
+
+
+def get_thehive_status():
+    docker = get_docker_status()
+    if not docker.get("installed"):
+        return {"installed": False, "running": False, "url": "http://localhost:9000", "port": "9000"}
+    container = next((c for c in docker.get("containers", []) if c["name"] == "thehive"), None)
+    if container:
+        return {"installed": True, "running": True, "url": "http://localhost:9000", "port": "9000", "status": container["status"]}
+    return {"installed": True, "running": False, "url": "http://localhost:9000", "port": "9000", "status": "not running"}
+
+
+def get_cortex_status():
+    docker = get_docker_status()
+    if not docker.get("installed"):
+        return {"installed": False, "running": False, "url": "http://localhost:9001", "port": "9001"}
+    container = next((c for c in docker.get("containers", []) if c["name"] == "cortex"), None)
+    if container:
+        return {"installed": True, "running": True, "url": "http://localhost:9001", "port": "9001", "status": container["status"]}
+    return {"installed": True, "running": False, "url": "http://localhost:9001", "port": "9001", "status": "not running"}
+
+
+# ---------------------------------------------------------------------------
+# Component status (generic)
+# ---------------------------------------------------------------------------
+def get_component_status():
+    status = {
+        "wazuh": {"installed": False, "running": False, "url": "https://localhost:9200"},
+        "suricata": {"installed": False, "running": False, "url": None},
+        "thehive": {"installed": False, "running": False, "url": "http://localhost:9000"},
+        "cortex": {"installed": False, "running": False, "url": "http://localhost:9001"},
+        "docker": {"installed": False, "running": False},
+    }
+
+    components = _installed_components()
+
+    if "wazuh" in components:
+        status["wazuh"]["installed"] = True
+        wazuh_summary = get_wazuh_summary()
+        status["wazuh"]["running"] = wazuh_summary.get("running", False)
+
+    if "suricata" in components:
+        status["suricata"]["installed"] = True
+        status["suricata"]["running"] = _is_service_active("suricata") is True
+
+    if "case-mgmt" in components:
+        status["thehive"]["installed"] = True
+        status["cortex"]["installed"] = True
+        docker = get_docker_status()
+        status["thehive"]["running"] = docker["running"] and any(c["name"] == "thehive" for c in docker.get("containers", []))
+        status["cortex"]["running"] = docker["running"] and any(c["name"] == "cortex" for c in docker.get("containers", []))
+        status["docker"]["installed"] = docker.get("installed", False)
+        status["docker"]["running"] = docker.get("running", False)
+
+    return status
+
+
+# ---------------------------------------------------------------------------
+# System metrics
+# ---------------------------------------------------------------------------
+def get_system_metrics():
+    cpu_percent = psutil.cpu_percent(interval=1)
+    mem = psutil.virtual_memory()
+    disk = psutil.disk_usage("/")
+    net = psutil.net_io_counters()
+
+    return {
+        "cpu": cpu_percent,
+        "memory": {"total": mem.total, "used": mem.used, "percent": mem.percent},
+        "disk": {"total": disk.total, "used": disk.used, "free": disk.free, "percent": disk.percent},
+        "network": {"bytes_sent": net.bytes_sent, "bytes_recv": net.bytes_recv},
+    }
+
+
+# ---------------------------------------------------------------------------
+# Logs
+# ---------------------------------------------------------------------------
+def get_recent_logs(lines=100):
+    log_path = Path(LOG_FILE)
+    if log_path.exists():
+        return _read_file_safe(log_path, lines)
+    return ["Log file not found at " + LOG_FILE]
+
+
+# ---------------------------------------------------------------------------
+# Health check
+# ---------------------------------------------------------------------------
+def get_health():
+    components = _installed_components()
+    health = {
+        "status": "ok",
+        "components": {},
+        "endpoints": {
+            "/": "ok",
+            "/api/status": "ok",
+            "/api/metrics": "ok",
+            "/api/logs": "ok",
+            "/api/wazuh/status": "ok",
+            "/api/wazuh/alerts": "ok",
+            "/api/suricata/stats": "ok",
+            "/api/suricata/alerts": "ok",
+            "/api/docker/status": "ok",
+            "/api/thehive/status": "ok",
+            "/api/cortex/status": "ok",
+            "/api/logs/suricata": "ok",
+            "/api/logs/wazuh": "ok",
+            "/api/events/security": "ok",
+        },
+        "errors": [],
+    }
+
+    try:
+        get_component_status()
+    except Exception as e:
+        health["endpoints"]["/api/status"] = "error"
+        health["errors"].append(f"/api/status: {e}")
+
+    try:
+        get_system_metrics()
+    except Exception as e:
+        health["endpoints"]["/api/metrics"] = "error"
+        health["errors"].append(f"/api/metrics: {e}")
+
+    try:
+        get_wazuh_summary()
+    except Exception as e:
+        health["endpoints"]["/api/wazuh/status"] = "error"
+        health["errors"].append(f"/api/wazuh/status: {e}")
+
+    try:
+        get_wazuh_alerts()
+    except Exception as e:
+        health["endpoints"]["/api/wazuh/alerts"] = "error"
+        health["errors"].append(f"/api/wazuh/alerts: {e}")
+
+    try:
+        get_suricata_stats_json()
+    except Exception as e:
+        health["endpoints"]["/api/suricata/stats"] = "error"
+        health["errors"].append(f"/api/suricata/stats: {e}")
+
+    try:
+        get_suricata_alerts()
+    except Exception as e:
+        health["endpoints"]["/api/suricata/alerts"] = "error"
+        health["errors"].append(f"/api/suricata/alerts: {e}")
+
+    try:
+        get_docker_status()
+    except Exception as e:
+        health["endpoints"]["/api/docker/status"] = "error"
+        health["errors"].append(f"/api/docker/status: {e}")
+
+    try:
+        get_thehive_status()
+    except Exception as e:
+        health["endpoints"]["/api/thehive/status"] = "error"
+        health["errors"].append(f"/api/thehive/status: {e}")
+
+    try:
+        get_cortex_status()
+    except Exception as e:
+        health["endpoints"]["/api/cortex/status"] = "error"
+        health["errors"].append(f"/api/cortex/status: {e}")
+
+    try:
+        get_recent_logs()
+    except Exception as e:
+        health["endpoints"]["/api/logs"] = "error"
+        health["errors"].append(f"/api/logs: {e}")
+
+    try:
+        _read_file_safe(Path("/var/log/suricata/fast.log"))
+    except Exception as e:
+        health["endpoints"]["/api/logs/suricata"] = "error"
+        health["errors"].append(f"/api/logs/suricata: {e}")
+
+    try:
+        _read_file_safe(Path("/var/ossec/logs/ossec.log"))
+    except Exception as e:
+        health["endpoints"]["/api/logs/wazuh"] = "error"
+        health["errors"].append(f"/api/logs/wazuh: {e}")
+
+    try:
+        get_wazuh_alerts(200)
+        get_suricata_alerts(200)
+    except Exception as e:
+        health["endpoints"]["/api/events/security"] = "error"
+        health["errors"].append(f"/api/events/security: {e}")
+
+    if health["errors"]:
+        health["status"] = "degraded"
+
+    health["components"]["wazuh"] = {
+        "installed": "wazuh" in components,
+        "check": "/api/wazuh/status",
+    }
+    health["components"]["suricata"] = {
+        "installed": "suricata" in components,
+        "check": "/api/suricata/stats",
+    }
+    health["components"]["thehive"] = {
+        "installed": "case-mgmt" in components,
+        "check": "/api/thehive/status",
+    }
+    health["components"]["cortex"] = {
+        "installed": "case-mgmt" in components,
+        "check": "/api/cortex/status",
+    }
+    health["components"]["docker"] = {
+        "installed": _docker_run(["--version"]) is not None,
+        "check": "/api/docker/status",
+    }
+
+    return health
+
+
+# ---------------------------------------------------------------------------
+# API routes
+# ---------------------------------------------------------------------------
+@app.route("/api/status")
+def api_status():
+    return jsonify(get_component_status())
+
+
+@app.route("/api/metrics")
+def api_metrics():
+    return jsonify(get_system_metrics())
+
+
+@app.route("/api/logs")
+def api_logs():
+    return jsonify(get_recent_logs())
+
+
+@app.route("/api/wazuh/status")
+def api_wazuh_status():
+    return jsonify(get_wazuh_summary())
+
+
+@app.route("/api/wazuh/alerts")
+def api_wazuh_alerts():
+    limit = 50
+    return jsonify(get_wazuh_alerts(limit))
+
+
+@app.route("/api/suricata/stats")
+def api_suricata_stats():
+    return jsonify(get_suricata_stats_json())
+
+
+@app.route("/api/suricata/alerts")
+def api_suricata_alerts():
+    limit = 50
+    return jsonify(get_suricata_alerts(limit))
+
+
+@app.route("/api/docker/status")
+def api_docker_status():
+    return jsonify(get_docker_status())
+
+
+@app.route("/api/thehive/status")
+def api_thehive_status():
+    return jsonify(get_thehive_status())
+
+
+@app.route("/api/cortex/status")
+def api_cortex_status():
+    return jsonify(get_cortex_status())
+
+
+@app.route("/api/logs/suricata")
+def api_logs_suricata():
+    paths = [Path("/var/log/suricata/fast.log"), Path("/var/log/suricata/eve.json")]
+    for p in paths:
+        if p.exists():
+            return jsonify(_read_file_safe(p, 200))
+    return jsonify(["Suricata logs not found."])
+
+
+@app.route("/api/logs/wazuh")
+def api_logs_wazuh():
+    candidate = Path("/var/ossec/logs/ossec.log")
+    if candidate.exists():
+        return jsonify(_read_file_safe(candidate, 200))
+    return jsonify(["Wazuh logs not found."])
+
+
+@app.route("/api/events/security")
+def api_security_events():
+    return jsonify({
+        "wazuh_alerts": len(get_wazuh_alerts(200)),
+        "suricata_alerts": len(get_suricata_alerts(200)),
+    })
+
+
+@app.route("/api/health")
+def api_health():
+    return jsonify(get_health())
+
+
+if __name__ == "__main__":
+    import sys
+    port = 9800
+    if len(sys.argv) > 1:
+        try:
+            port = int(sys.argv[1])
+        except ValueError:
+            pass
+    app.run(host="0.0.0.0", port=port, debug=True)

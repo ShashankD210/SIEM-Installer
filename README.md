@@ -1,0 +1,430 @@
+# SIEM Installer
+
+Open-source SIEM stack installer for Debian/Ubuntu. Deploys configurable combinations of:
+
+- **Wazuh** (Indexer + Server + Dashboard) — core SIEM
+- **Suricata** + Emerging Threats Open rules — network IDS
+- **Suricata → Wazuh** log forwarding integration
+- **TheHive + Cortex** (via Docker Compose) — case management
+
+## Requirements
+
+- Debian 12 or Ubuntu 22.04/24.04 (also supports Debian-based distros like Parrot Security)
+- Root/sudo access
+- 4GB+ RAM (8GB+ recommended for full stack)
+- 20GB+ free disk space
+- Internet connectivity
+
+## Python Dependencies (Dashboard)
+
+```bash
+pip install -r requirements.txt
+```
+
+Required packages: `flask`, `psutil`
+
+## Quick Start
+
+```bash
+sudo ./install-siem.sh
+```
+
+This installs Wazuh + Suricata (default).
+
+## Installer Commands
+
+### All Options
+
+| Flag | Description |
+|------|-------------|
+| `--wazuh-only` | Install only Wazuh (Indexer + Server + Dashboard) |
+| `--suricata-only` | Install only Suricata + ET Open rules |
+| `--with-case-mgmt` | Also deploy TheHive + Cortex (Docker) |
+| `--interface IFACE` | Network interface for Suricata monitoring |
+| `--uninstall` | Remove all installed components |
+| `--yes, -y` | Assume "yes" to all prompts (non-interactive) |
+
+### Full Stack Install
+
+```bash
+sudo ./install-siem.sh --yes
+```
+
+### Wazuh Only
+
+```bash
+sudo ./install-siem.sh --wazuh-only --yes
+```
+
+### Suricata Only
+
+```bash
+sudo ./install-siem.sh --suricata-only --interface eth0 --yes
+```
+
+### With Case Management
+
+```bash
+sudo ./install-siem.sh --with-case-mgmt --yes
+```
+
+### Uninstall Everything
+
+```bash
+sudo ./install-siem.sh --uninstall
+```
+
+## Stop All Services
+
+### Stop SIEM Services
+
+```bash
+sudo systemctl stop wazuh-manager wazuh-indexer wazuh-dashboard
+sudo systemctl stop suricata
+```
+
+### Stop Case Management
+
+```bash
+cd /opt/case-management 2>/dev/null && sudo docker compose down -v || true
+sudo systemctl stop docker 2>/dev/null || true
+```
+
+### Stop Dashboard
+
+```bash
+pkill -f "python3 app.py" 2>/dev/null || true
+sudo systemctl stop siem-dashboard 2>/dev/null || true
+```
+
+## Complete Uninstall
+
+### Using Installer Script
+
+```bash
+sudo ./install-siem.sh --uninstall --yes
+```
+
+This removes:
+- Wazuh packages + data directories + installer state + APT repo
+- Suricata package + rules
+- TheHive + Cortex containers + volumes + data
+- `/etc/siem-installer/` state and credentials
+
+### Manual Uninstall
+
+#### Wazuh
+
+```bash
+sudo systemctl stop wazuh-dashboard wazuh-indexer wazuh-manager
+sudo systemctl disable wazuh-dashboard wazuh-indexer wazuh-manager
+sudo apt-get purge -y wazuh-dashboard wazuh-indexer wazuh-manager filebeat
+sudo rm -rf /var/ossec /etc/wazuh-indexer /etc/wazuh-dashboard /etc/siem-installer/
+sudo rm -f /etc/apt/sources.list.d/wazuh.list /usr/share/keyrings/wazuh.gpg
+```
+
+#### Suricata
+
+```bash
+sudo systemctl stop suricata
+sudo systemctl disable suricata
+sudo apt-get purge -y suricata
+sudo rm -rf /var/log/suricata /etc/suricata
+```
+
+#### TheHive + Cortex
+
+```bash
+cd /opt/case-management
+sudo docker compose down -v
+sudo rm -rf /opt/case-management
+```
+
+#### Dashboard (systemd)
+
+```bash
+sudo systemctl disable --now siem-dashboard 2>/dev/null || true
+sudo rm -f /etc/systemd/system/siem-dashboard.service
+sudo systemctl daemon-reload
+```
+
+### Verify Cleanup
+
+```bash
+sudo systemctl list-units --type=service --state=running | grep -E "wazuh|suricata|docker"
+sudo docker ps -a
+sudo rm -rf /etc/siem-installer /opt/case-management /var/ossec /etc/wazuh-indexer /etc/wazuh-dashboard /var/log/suricata
+```
+
+## Web GUI Dashboard
+
+A Flask-based web dashboard monitors the SIEM stack in real-time.
+
+```bash
+./start-dashboard.sh
+```
+
+Open http://localhost:9800 in your browser. Note: If Wazuh Dashboard is also running on port 9200, the SIEM Dashboard now defaults to port 9800 to avoid conflicts.
+
+```bash
+./start-dashboard.sh 9090
+```
+
+### Dashboard on Custom Port
+
+```bash
+./start-dashboard.sh 9090
+```
+
+### Auto-start with systemd
+
+```bash
+sudo cp dashboard/siem-dashboard.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now siem-dashboard
+```
+
+### Dashboard Tabs
+
+| Tab | Purpose |
+|-----|---------|
+| **Overview** | System metrics, component health, quick links, installer logs |
+| **Wazuh** | Wazuh services status, agent counts, recent alerts |
+| **Suricata** | Suricata stats, decoder events, recent eve.json events |
+| **Case Mgmt** | TheHive and Cortex container status from Docker |
+| **Docker** | Full Docker container inventory for case management |
+| **Logs** | Live Suricata logs / OSSEC logs |
+
+### Dashboard API Endpoints
+
+```
+/                          Web UI
+/api/status                Component running state
+/api/metrics               CPU, RAM, disk, network
+/api/logs                  Installer logs
+/api/health                Endpoint health checks
+/api/wazuh/status          Service + agent summary
+/api/wazuh/alerts          Recent Wazuh + Suricata alerts
+/api/suricata/stats        Decoder and capture stats
+/api/suricata/alerts       Recent eve.json events
+/api/thehive/status        TheHive container status
+/api/cortex/status         Cortex container status
+/api/docker/status         Container inventory
+/api/logs/suricata         Suricata fast.log / eve.json
+/api/logs/wazuh            OSSEC manager logs
+/api/events/security       Aggregated event counts
+```
+
+### Dashboard Auto-Refresh
+
+The dashboard automatically refreshes every 5 seconds. You can also click the **🔄 Refresh Now** button in the header to force an immediate update. All API requests use cache-busting parameters to ensure fresh data after component installation.
+
+### System Health
+
+The **Overview** tab shows a System Health card that runs through all dashboard API endpoints and reports:
+- Per-component installed state
+- Dedicated check endpoint for each component
+- Overall health status (`ok` or `degraded`)
+- Any endpoint errors
+
+Each component tab also shows its own **Endpoint Health** section with the exact check endpoint and its current status.
+
+### Troubleshooting Dashboard
+
+If the dashboard shows stale data or missing components:
+
+1. Click **🔄 Refresh Now**
+2. Verify `/etc/siem-installer/installed_components` exists and contains the component name
+3. Ensure the dashboard is running with sufficient permissions to read logs and systemd state:
+   ```bash
+   sudo ./start-dashboard.sh
+   ```
+   Or install as systemd service:
+   ```bash
+   sudo cp dashboard/siem-dashboard.service /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now siem-dashboard
+   ```
+4. Check browser console for endpoint errors
+
+### Files
+
+```
+dashboard/
+├── app.py                   # Flask backend with all monitoring APIs
+├── templates/
+│   └── dashboard.html       # Tabbed monitoring UI
+├── static/
+│   └── style.css            # Dark theme + tables + tabs
+└── siem-dashboard.service   # systemd unit for auto-start
+```
+
+## Manual Service Commands
+
+### Wazuh
+
+```bash
+sudo systemctl status wazuh-manager
+sudo systemctl status wazuh-indexer
+sudo systemctl status wazuh-dashboard
+
+sudo systemctl restart wazuh-manager
+sudo systemctl restart wazuh-indexer
+sudo systemctl restart wazuh-dashboard
+
+sudo systemctl stop wazuh-manager wazuh-indexer wazuh-dashboard
+sudo systemctl disable wazuh-manager wazuh-indexer wazuh-dashboard
+```
+
+### Suricata
+
+```bash
+sudo systemctl status suricata
+sudo systemctl restart suricata
+sudo systemctl stop suricata
+sudo systemctl disable suricata
+
+sudo suricata-update
+sudo journalctl -u suricata -f
+```
+
+### TheHive + Cortex
+
+```bash
+cd /opt/case-management
+sudo docker compose ps
+sudo docker compose logs -f
+sudo docker compose down
+sudo docker compose up -d
+```
+
+## Useful Commands
+
+### Check What Was Installed
+
+```bash
+cat /etc/siem-installer/installed_components
+```
+
+### Extract Wazuh Credentials
+
+```bash
+sudo tar -O -xvf /etc/siem-installer/wazuh-credentials/wazuh-install-files.tar wazuh-install-files/wazuh-passwords.txt
+```
+
+### View Installer Logs
+
+```bash
+sudo tail -f /var/log/install-siem.log
+```
+
+### Check Suricata Alerts
+
+```bash
+sudo tail -f /var/log/suricata/fast.log
+sudo tail -f /var/log/suricata/eve.json
+```
+
+### Check Network Interfaces (for Suricata)
+
+```bash
+ip link show
+ip route show default
+```
+
+### Verify Docker is Running
+
+```bash
+sudo systemctl status docker
+sudo docker info
+```
+
+### Remove State Directory Only
+
+```bash
+sudo rm -rf /etc/siem-installer
+```
+
+## Troubleshooting
+
+### Wazuh Installation Failed
+
+If Wazuh fails with exit code 1, check the detailed logs:
+
+```bash
+sudo tail -n 60 /var/log/wazuh-install.log
+sudo tail -n 30 /var/log/install-siem.log
+```
+
+#### Common fixes
+
+1. If you see `403 Forbidden` from `packages.wazuh.com`, the installer now continues anyway and attempts the direct download. Re-run:
+   ```bash
+   sudo ./install-siem.sh --yes
+   ```
+   If it still fails, your environment may be blocking Wazuh's servers. Try from a different network or proxy.
+
+2. Install missing dependencies:
+```bash
+sudo apt-get update && sudo apt-get install -y apt-transport-https ca-certificates curl gnupg
+```
+
+3. Ensure Java is installed and configured:
+```bash
+sudo apt-get install -y openjdk-17-jre
+```
+
+4. On Parrot Security and other Debian-based distros (not Ubuntu), the installer automatically configures the Wazuh repository. If that fails, the script continues and attempts the direct installer download.
+
+5. If a previous Wazuh install partially exists, the installer automatically retries with `--overwrite`.
+
+## Dashboard Overview
+
+The dashboard shows real-time status for all installed components. After installation, click **🔄 Refresh Now** or wait for the 5-second auto-refresh. Each component tab also includes its own endpoint health check.
+
+## Project Structure
+
+```
+SIEMTOOL/
+├── install-siem.sh              # Main installer script
+├── start-dashboard.sh           # Dashboard launcher
+├── requirements.txt             # Python dependencies (Flask, psutil)
+├── README.md
+├── LICENSE
+├── .gitignore
+├── dashboard/
+│   ├── app.py                   # Flask backend with all monitoring APIs
+│   ├── templates/
+│   │   └── dashboard.html       # Tabbed monitoring UI
+│   ├── static/
+│   │   └── style.css            # Dark theme + tables + tabs
+│   └── siem-dashboard.service   # systemd unit for auto-start
+├── tests/
+│   └── __init__.py              # Test suite
+├── logs/
+├── config/
+└── docs/
+    └── architecture.md
+```
+
+## File Locations
+
+| Path | Purpose |
+|------|---------|
+| `/etc/siem-installer/` | Installer state and credentials |
+| `/opt/case-management/` | TheHive + Cortex Docker data |
+| `/var/log/suricata/eve.json` | Suricata events (forwarded to Wazuh) |
+| `/var/log/suricata/fast.log` | Suricata alerts |
+| `/var/ossec/` | Wazuh data and config |
+| `/etc/wazuh-indexer/` | Wazuh Indexer config |
+| `/etc/wazuh-dashboard/` | Wazuh Dashboard config |
+| `/etc/suricata/suricata.yaml` | Suricata configuration |
+
+## Logs
+
+- Installer log: `/var/log/install-siem.log`
+- Component state: `/etc/siem-installer/installed_components`
+
+## Note
+
+Real-world SIEM value comes from ongoing rule tuning, not the install. Budget time to trim noisy rules and validate alerts in the first few weeks.

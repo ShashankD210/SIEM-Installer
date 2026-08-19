@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SIEM Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🛡️ SIEM Dashboard</h1>
+            <p class="subtitle">Security Information and Event Management</p>
+            <div class="timestamp">Last updated: <span id="timestamp"></span></div>
+            <button class="refresh-btn" onclick="forceRefresh()">🔄 Refresh Now</button>
+        </header>
+
+        <nav class="tabs">
+            <button class="tab active" data-tab="overview">Overview</button>
+            <button class="tab" data-tab="wazuh">Wazuh</button>
+            <button class="tab" data-tab="suricata">Suricata</button>
+            <button class="tab" data-tab="casemgmt">Case Mgmt</button>
+            <button class="tab" data-tab="docker">Docker</button>
+            <button class="tab" data-tab="logs">Logs</button>
+        </nav>
+
+        <section id="tab-overview" class="tab-content active">
+            <div class="grid">
+                <div class="card">
+                    <div class="card-header"><h2>Resources</h2><span class="status-indicator active"></span></div>
+                    <div class="metrics">
+                        <div class="metric"><div class="metric-label">CPU</div><div class="progress-bar"><div class="progress" id="cpu-bar" style="width:0%"></div></div><div class="metric-value" id="cpu-value">0%</div></div>
+                        <div class="metric"><div class="metric-label">Memory</div><div class="progress-bar"><div class="progress" id="mem-bar" style="width:0%"></div></div><div class="metric-value" id="mem-value">0%</div></div>
+                        <div class="metric"><div class="metric-label">Disk (/)</div><div class="progress-bar"><div class="progress" id="disk-bar" style="width:0%"></div></div><div class="metric-value" id="disk-value">0%</div></div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header"><h2>Components</h2></div>
+                    <div class="components" id="components">
+                        <div class="component"><span class="component-name">Wazuh</span><span class="badge badge-warning" id="wazuh-badge">Checking...</span></div>
+                        <div class="component"><span class="component-name">Suricata</span><span class="badge badge-warning" id="suricata-badge">Checking...</span></div>
+                        <div class="component"><span class="component-name">TheHive</span><span class="badge badge-warning" id="thehive-badge">Checking...</span></div>
+                        <div class="component"><span class="component-name">Cortex</span><span class="badge badge-warning" id="cortex-badge">Checking...</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid">
+                <div class="card">
+                    <div class="card-header"><h2>System Health</h2><span id="health-badge" class="badge badge-warning">Checking...</span></div>
+                    <pre class="logs" id="health-status" style="max-height:220px">Loading...</pre>
+                </div>
+
+                <div class="card">
+                    <div class="card-header"><h2>Installer Log</h2><small>/var/log/install-siem.log</small></div>
+                    <div class="logs-container"><pre class="logs" id="logs">Loading...</pre></div>
+                </div>
+            </div>
+
+            <div class="grid">
+                <div class="card">
+                    <div class="card-header"><h2>Quick Links</h2></div>
+                    <div class="links">
+                        <a href="https://localhost:9200" target="_blank" class="link-card" id="link-wazuh"><div class="link-icon">📊</div><div class="link-text"><strong>Wazuh Dashboard</strong><small>Indexer + Server + Dashboard</small></div></a>
+                        <a href="https://localhost:9000" target="_blank" class="link-card" id="link-thehive"><div class="link-icon">🔍</div><div class="link-text"><strong>TheHive</strong><small>Case Management Platform</small></div></a>
+                        <a href="https://localhost:9001" target="_blank" class="link-card" id="link-cortex"><div class="link-icon">🧠</div><div class="link-text"><strong>Cortex</strong><small>Observables Analysis</small></div></a>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="tab-wazuh" class="tab-content">
+            <div class="card">
+                <div class="card-header"><h2>Wazuh Status</h2></div>
+                <pre class="logs" id="wazuh-status">Loading...</pre>
+            </div>
+            <div class="card">
+                <div class="card-header"><h2>Endpoint Health</h2></div>
+                <pre class="logs" id="wazuh-health">Loading...</pre>
+            </div>
+            <div class="card">
+                <div class="card-header"><h2>Recent Alerts</h2></div>
+                <div class="table-wrap"><table class="data-table"><thead><tr><th>Timestamp</th><th>Rule</th><th>Level</th><th>Description</th><th>Source</th><th>Target</th></tr></thead><tbody id="wazuh-alerts"></tbody></table></div>
+            </div>
+        </section>
+
+        <section id="tab-suricata" class="tab-content">
+            <div class="card">
+                <div class="card-header"><h2>Suricata Status</h2></div>
+                <pre class="logs" id="suricata-status">Loading...</pre>
+            </div>
+            <div class="card">
+                <div class="card-header"><h2>Endpoint Health</h2></div>
+                <pre class="logs" id="suricata-health">Loading...</pre>
+            </div>
+            <div class="card">
+                <div class="card-header"><h2>Recent Events</h2></div>
+                <div class="table-wrap"><table class="data-table"><thead><tr><th>Timestamp</th><th>Event</th><th>Severity</th><th>Classification</th><th>Source</th><th>Target</th></tr></thead><tbody id="suricata-alerts"></tbody></table></div>
+            </div>
+        </section>
+
+        <section id="tab-casemgmt" class="tab-content">
+            <div class="card">
+                <div class="card-header"><h2>Case Management Status</h2></div>
+                <pre class="logs" id="casemgmt-status">Loading...</pre>
+            </div>
+            <div class="card">
+                <div class="card-header"><h2>TheHive Health</h2></div>
+                <pre class="logs" id="thehive-health">Loading...</pre>
+            </div>
+            <div class="card">
+                <div class="card-header"><h2>Cortex Health</h2></div>
+                <pre class="logs" id="cortex-health">Loading...</pre>
+            </div>
+        </section>
+
+        <section id="tab-docker" class="tab-content">
+            <div class="card">
+                <div class="card-header"><h2>Docker Stack</h2></div>
+                <pre class="logs" id="docker-status">Loading...</pre>
+            </div>
+            <div class="card">
+                <div class="card-header"><h2>Endpoint Health</h2></div>
+                <pre class="logs" id="docker-health">Loading...</pre>
+            </div>
+        </section>
+
+        <section id="tab-logs" class="tab-content">
+            <div class="card">
+                <div class="card-header"><h2>Live Logs</h2></div>
+                <div class="logs-container"><pre class="logs" id="all-logs">Loading...</pre></div>
+            </div>
+        </section>
+
+        <div class="card info-card"><h3>ℹ️ Information</h3><p>Use the tabs above to inspect the SIEM stack in detail.</p></div>
+    </div>
+
+    <script>
+        function updateTimestamp() {
+            document.getElementById('timestamp').textContent = new Date().toLocaleString();
+        }
+
+        function forceRefresh() {
+            updateOverview();
+            const activeTab = document.querySelector('.tab.active');
+            if (activeTab) {
+                if (activeTab.dataset.tab === 'wazuh') updateWazuh();
+                if (activeTab.dataset.tab === 'suricata') updateSuricata();
+                if (activeTab.dataset.tab === 'casemgmt') updateCaseMgmt();
+                if (activeTab.dataset.tab === 'docker') updateDocker();
+                if (activeTab.dataset.tab === 'logs') updateLogs();
+            }
+            updateTimestamp();
+        }
+
+        function noCache(url) {
+            return url + (url.includes('?') ? '&' : '?') + '_=' + Date.now();
+        }
+
+        function setProgress(id, value, cap) {
+            const el = document.getElementById(id);
+            if (!el) return;
+        const pct = Math.min(value, 100);
+        el.style.width = value + '%';
+        el.style.background = value > 80 ? '#ef4444' : '#3b82f6';
+        }
+
+        function updateOverview() {
+            fetch(noCache('/api/metrics'), {cache: 'no-store'}).then(r => r.json()).then(d => {
+                setProgress('cpu-bar', d.cpu);
+                document.getElementById('cpu-value').textContent = d.cpu.toFixed(1) + '%';
+                const mp = d.memory.percent;
+                setProgress('mem-bar', mp);
+                document.getElementById('mem-value').textContent = mp.toFixed(1) + '%';
+                const dp = d.disk.percent;
+                setProgress('disk-bar', dp);
+                document.getElementById('disk-value').textContent = `${dp.toFixed(1)}% (${(d.disk.used/1e9).toFixed(1)}GB / ${(d.disk.total/1e9).toFixed(1)}GB)`;
+            }).catch(err => console.error('metrics failed', err));
+
+            fetch(noCache('/api/health'), {cache: 'no-store'}).then(r => r.json()).then(data => {
+                const badge = document.getElementById('health-badge');
+                const statusEl = document.getElementById('health-status');
+                if (badge) {
+                    badge.textContent = data.status === 'ok' ? 'Healthy' : 'Degraded';
+                    badge.className = 'badge ' + (data.status === 'ok' ? 'badge-success' : 'badge-danger');
+                }
+                if (statusEl) {
+                    const lines = [];
+                    for (name, info in Object.entries(data.components || {})) {
+                        lines.push(`${name}: installed=${info.installed} endpoint=${info.check}`);
+                    }
+                    if (data.errors && data.errors.length) {
+                        lines.push('Errors:');
+                        data.errors.forEach(e => lines.push('  - ' + e));
+                    }
+                    statusEl.textContent = lines.join('\n') || 'No health data.';
+                }
+            }).catch(err => {
+                const badge = document.getElementById('health-badge');
+                const statusEl = document.getElementById('health-status');
+                if (badge) { badge.textContent = 'Error'; badge.className = 'badge badge-danger'; }
+                if (statusEl) statusEl.textContent = 'Failed to load health: ' + err;
+                console.error('health failed', err);
+            });
+
+            fetch(noCache('/api/status'), {cache: 'no-store'}).then(r => r.json()).then(data => {
+                const map = {
+                    wazuh: {badge:'wazuh-badge', link:'link-wazuh'},
+                    suricata: {badge:'suricata-badge', link:null},
+                    thehive: {badge:'thehive-badge', link:'link-thehive'},
+                    cortex: {badge:'cortex-badge', link:'link-cortex'},
+                };
+                for (const [k,info] of Object.entries(map)) {
+                    const badge = document.getElementById(info.badge);
+                    if (!badge) continue;
+                    const c = data[k];
+                    badge.textContent = c.installed ? (c.running ? 'Running' : 'Stopped') : 'Not Installed';
+                    badge.className = 'badge ' + (c.installed ? (c.running ? 'badge-success' : 'badge-danger') : 'badge-secondary');
+                    if (info.link) {
+                        const a = document.getElementById(info.link);
+                        if (a) a.style.display = c.installed ? 'flex' : 'none';
+                    }
+                }
+            }).catch(err => console.error('status failed', err));
+
+            fetch(noCache('/api/logs'), {cache: 'no-store'}).then(r => r.json()).then(logs => {
+                const el = document.getElementById('logs');
+                el.textContent = logs.length ? logs.join('\n') : 'No logs available.';
+            }).catch(() => document.getElementById('logs').textContent = 'Failed to load logs.');
+        }
+
+        function renderTable(rows) {
+            const tbody = document.querySelector('.tab-content.active table.data-table tbody');
+            if (!tbody) return;
+            tbody.innerHTML = '';
+            rows.slice(0, 50).forEach(row => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `<td>${esc(row.timestamp || '')}</td><td>${esc(row.rule || '')}</td><td>${esc(String(row.level || ''))}</td><td>${esc(row.description || '')}</td><td>${esc(row.src_ip || '')}</td><td>${esc(row.dst_ip || '')}</td>`;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function esc(s) {
+            const div = document.createElement('div');
+            div.textContent = s;
+            return div.innerHTML;
+        }
+
+        function updateWazuh() {
+            fetch(noCache('/api/wazuh/status'), {cache: 'no-store'}).then(r => r.json()).then(d => {
+                const details = d.details || {};
+                const text = `Installed: ${d.installed}\nRunning: ${d.running}\nURL: ${d.url}\nDashboard: ${details.dashboard}\nIndexer: ${details.indexer}\nManager: ${details.manager}\nAgents: ${details.agents_total}\nCredentials: ${details.credentials}`;
+                const el = document.getElementById('wazuh-status');
+                if (el) el.textContent = text;
+            }).catch(() => document.getElementById('wazuh-status').textContent = 'Failed to load Wazuh status.');
+
+            fetch(noCache('/api/health'), {cache: 'no-store'}).then(r => r.json()).then(h => {
+                const comp = h.components && h.components.wazuh;
+                const el = document.getElementById('wazuh-health');
+                if (!el) return;
+                if (!comp) {
+                    el.textContent = 'No health data for Wazuh.';
+                    return;
+                }
+                let text = `Installed: ${comp.installed}\nCheck: ${comp.check}`;
+                const endpointStatus = h.endpoints && h.endpoints[comp.check];
+                text += `\nEndpoint: ${endpointStatus || 'unknown'}`;
+                el.textContent = text;
+            }).catch(() => document.getElementById('wazuh-health') && (document.getElementById('wazuh-health').textContent = 'Failed to load Wazuh health.'));
+
+            fetch(noCache('/api/wazuh/alerts'), {cache: 'no-store'}).then(r => r.json()).then(rows => renderTable(rows)).catch(() => {});
+        }
+
+        function updateSuricata() {
+            fetch(noCache('/api/suricata/stats'), {cache: 'no-store'}).then(r => r.json()).then(d => {
+                document.getElementById('suricata-status').textContent = JSON.stringify(d, null, 2);
+            }).catch(() => document.getElementById('suricata-status').textContent = 'Failed to load Suricata stats.');
+
+            fetch(noCache('/api/health'), {cache: 'no-store'}).then(r => r.json()).then(h => {
+                const comp = h.components && h.components.suricata;
+                const el = document.getElementById('suricata-health');
+                if (!el) return;
+                if (!comp) {
+                    el.textContent = 'No health data for Suricata.';
+                    return;
+                }
+                let text = `Installed: ${comp.installed}\nCheck: ${comp.check}`;
+                const endpointStatus = h.endpoints && h.endpoints[comp.check];
+                text += `\nEndpoint: ${endpointStatus || 'unknown'}`;
+                el.textContent = text;
+            }).catch(() => document.getElementById('suricata-health') && (document.getElementById('suricata-health').textContent = 'Failed to load Suricata health.'));
+
+            fetch(noCache('/api/suricata/alerts'), {cache: 'no-store'}).then(r => r.json()).then(rows => renderTable(rows)).catch(() => {});
+        }
+
+        function updateCaseMgmt() {
+            fetch(noCache('/api/docker/status'), {cache: 'no-store'}).then(r => r.json()).then(d => {
+                const containers = (d.containers || []).map(c => `- ${c.name}: ${c.status} ${c.ports}`).join('\n');
+                document.getElementById('casemgmt-status').textContent = JSON.stringify(d, null, 2) + '\n\nContainers:\n' + (containers || 'None');
+            }).catch(() => document.getElementById('casemgmt-status').textContent = 'Failed to load Docker status.');
+
+            fetch(noCache('/api/health'), {cache: 'no-store'}).then(r => r.json()).then(h => {
+                ['thehive', 'cortex'].forEach(name => {
+                    const comp = h.components && h.components[name];
+                    const el = document.getElementById(name + '-health');
+                    if (!el) return;
+                    if (!comp) {
+                        el.textContent = 'No health data for ' + name + '.';
+                        return;
+                    }
+                    let text = `Installed: ${comp.installed}\nCheck: ${comp.check}`;
+                    const endpointStatus = h.endpoints && h.endpoints[comp.check];
+                    text += `\nEndpoint: ${endpointStatus || 'unknown'}`;
+                    el.textContent = text;
+                });
+            }).catch(() => {
+                ['thehive', 'cortex'].forEach(name => {
+                    const el = document.getElementById(name + '-health');
+                    if (el) el.textContent = 'Failed to load ' + name + ' health.';
+                });
+            });
+        }
+
+        function updateDocker() {
+            updateCaseMgmt();
+            fetch(noCache('/api/health'), {cache: 'no-store'}).then(r => r.json()).then(h => {
+                const comp = h.components && h.components.docker;
+                const el = document.getElementById('docker-health');
+                if (!el) return;
+                if (!comp) {
+                    el.textContent = 'No health data for Docker.';
+                    return;
+                }
+                let text = `Installed: ${comp.installed}\nCheck: ${comp.check}`;
+                const endpointStatus = h.endpoints && h.endpoints[comp.check];
+                text += `\nEndpoint: ${endpointStatus || 'unknown'}`;
+                el.textContent = text;
+            }).catch(() => document.getElementById('docker-health') && (document.getElementById('docker-health').textContent = 'Failed to load Docker health.'));
+        }
+
+        function updateLogs() {
+            fetch(noCache('/api/logs/suricata'), {cache: 'no-store'}).then(r => r.json()).then(lines => {
+                const el = document.getElementById('all-logs');
+                if (el) el.textContent = lines.length ? lines.join('\n') : 'No logs available.';
+            }).catch(() => document.getElementById('all-logs').textContent = 'Failed to load logs.');
+        }
+
+        document.querySelectorAll('.tab').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+                document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+                btn.classList.add('active');
+                document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+                if (btn.dataset.tab === 'wazuh') updateWazuh();
+                if (btn.dataset.tab === 'suricata') updateSuricata();
+                if (btn.dataset.tab === 'casemgmt') updateCaseMgmt();
+                if (btn.dataset.tab === 'docker') updateDocker();
+                if (btn.dataset.tab === 'logs') updateLogs();
+            });
+        });
+
+        updateOverview();
+        updateTimestamp();
+        setInterval(updateTimestamp, 1000);
+        setInterval(updateOverview, 5000);
+    </script>
+</body>
+</html>
