@@ -14,6 +14,33 @@ else
   printf '[WARN] siem-dashboard service is not active (it may be run manually)\n'
 fi
 
+if systemctl is-active --quiet siem-dashboard; then
+  dashboard_user="$(systemctl show -p User --value siem-dashboard.service 2>/dev/null || true)"
+  if [[ "$dashboard_user" == "siem-dashboard" ]]; then
+    pass "dashboard runs as the dedicated non-root account"
+  else
+    fail "dashboard service User is '$dashboard_user', expected siem-dashboard"
+  fi
+  if id -nG siem-dashboard 2>/dev/null | tr ' ' '\\n' | grep -qx docker; then
+    fail "dashboard account belongs to the root-equivalent docker group"
+  else
+    pass "dashboard account is not in the docker group"
+  fi
+fi
+
+if systemctl is-active --quiet siem-dashboard-docker-status.timer; then
+  pass "Docker status refresh timer is active"
+else
+  printf '[WARN] Docker status refresh timer is not active\\n'
+fi
+if id siem-dashboard >/dev/null 2>&1; then
+  if runuser -u siem-dashboard -- test -r /run/siem-dashboard/docker-status 2>/dev/null; then
+    pass "dashboard account can read Docker status snapshot"
+  else
+    printf '[WARN] Docker status snapshot is missing or unreadable by dashboard account\\n'
+  fi
+fi
+
 if curl --fail --silent --show-error --max-time 5 http://127.0.0.1:9800/api/health >/dev/null; then
   pass "dashboard health endpoint responds on loopback"
 else
