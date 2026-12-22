@@ -23,6 +23,7 @@ SCRIPT_VERSION="1.0.0"
 WAZUH_VERSION="4.14"
 WAZUH_INSTALL_URL="https://packages.wazuh.com/${WAZUH_VERSION}/wazuh-install.sh"
 LOG_FILE="/var/log/install-siem.log"
+DASHBOARD_LOG_FILE="/var/log/siem-dashboard.log"
 STATE_DIR="/etc/siem-installer"
 CASE_MGMT_DIR="/opt/case-management"
 MIN_RAM_MB_WAZUH=4096
@@ -47,7 +48,12 @@ COLOR_YELLOW=$'\033[0;33m'
 COLOR_BLUE=$'\033[0;34m'
 COLOR_RESET=$'\033[0m'
 
-log()   { echo "$(date '+%Y-%m-%d %H:%M:%S') [INFO]  $*" | tee -a "$LOG_FILE"; }
+log() {
+  local line
+  line="$(date '+%Y-%m-%d %H:%M:%S') [INFO]  $*"
+  echo "$line" | tee -a "$LOG_FILE"
+  echo "$line" >> "$DASHBOARD_LOG_FILE"
+}
 warn()  { echo "$(date '+%Y-%m-%d %H:%M:%S') [WARN]  $*" | tee -a "$LOG_FILE" >&2; }
 err()   { echo "$(date '+%Y-%m-%d %H:%M:%S') [ERROR] $*" | tee -a "$LOG_FILE" >&2; }
 ok()    { echo "${COLOR_GREEN}[OK]${COLOR_RESET} $*" | tee -a "$LOG_FILE"; }
@@ -548,8 +554,8 @@ print_summary() {
 # ---------------------------------------------------------------------------
 main() {
   mkdir -p "$(dirname "$LOG_FILE")"
-  touch "$LOG_FILE" 2>/dev/null || die "Cannot write to ${LOG_FILE}. Run as root."
-  chmod 0600 "$LOG_FILE"
+  touch "$LOG_FILE" "$DASHBOARD_LOG_FILE" 2>/dev/null || die "Cannot create installer log files. Run as root."
+  chmod 0600 "$LOG_FILE" "$DASHBOARD_LOG_FILE"
   log "install-siem.sh v${SCRIPT_VERSION} starting. Args: $*"
 
   parse_args "$@"
