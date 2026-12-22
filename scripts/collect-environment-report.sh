@@ -54,8 +54,11 @@ for package in wazuh-manager wazuh-indexer wazuh-dashboard suricata docker-ce do
   dpkg-query -W "$package" 2>/dev/null || true
 done
 python3 --version 2>&1
-python3 -c 'import flask, psutil; print("Flask installed"); print("psutil", psutil.__version__)' 2>&1 || true
-python3 -c 'import waitress; print("Waitress installed")' 2>&1 || true
+if [[ -x /opt/siem-dashboard/.venv/bin/python ]]; then
+  /opt/siem-dashboard/.venv/bin/python -c 'import flask, psutil, waitress; print("Dashboard venv dependencies: OK")' 2>&1 || true
+else
+  python3 -c 'import flask, psutil, waitress; print("System Python dashboard dependencies: OK")' 2>&1 || true
+fi
 
 section "Relevant service state"
 for unit in wazuh-manager wazuh-indexer wazuh-dashboard suricata docker containerd \
