@@ -192,11 +192,14 @@ sudo systemctl enable --now siem-dashboard
 ```
 
 The service runs as the dedicated `siem-dashboard` account, not root. The installer
-provisions read-only ACLs for the specific SIEM log files and a fixed, root-owned
-Docker inventory wrapper; it does not add the account to the `docker` group or
-grant access to Wazuh credential archives. For a manual dashboard deployment,
-run `sudo apt-get install -y acl sudo
-sudo bash scripts/configure-dashboard-access.sh` before enabling the service.
+provisions read-only ACLs for selected SIEM logs and a separate, sandboxed
+root-owned oneshot service that refreshes a group-readable Docker status snapshot.
+The dashboard never receives Docker socket access, sudo rights, or access to
+Wazuh credential archives. For a manual dashboard deployment, run:
+```bash
+sudo apt-get install -y acl
+sudo bash scripts/configure-dashboard-access.sh
+```
 Keep its loopback-only bind. For remote access, use an authenticated HTTPS reverse
 proxy rather than exposing the Flask server.
 
@@ -310,8 +313,8 @@ them against the host's intended deployment topology.
 - Suricata alerts are read only from `/var/log/suricata/eve.json` and filtered
   to EVE records whose `event_type` is `alert`; flow and other telemetry records
   are not counted as alerts.
-- Docker inventory uses a fixed root-owned wrapper that returns only container
-  names, states, and published ports. The dashboard distinguishes running state
+- Docker inventory is refreshed by a separate sandboxed root oneshot service;
+  the dashboard reads only a group-readable snapshot of names, states, and ports. The dashboard distinguishes running state
   from Docker healthchecks and reports unhealthy containers as degraded.
 - Docker installation detection is independent of whether TheHive/Cortex is
   selected in the installer state file.
