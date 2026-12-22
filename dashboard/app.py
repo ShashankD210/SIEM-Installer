@@ -233,21 +233,22 @@ def get_suricata_alerts(limit=50):
 # Docker / Case management / TheHive / Cortex
 # ---------------------------------------------------------------------------
 def get_docker_status():
-    if not _docker_run(["--version"]):
+    version = _docker_run(["--version"])
+    if version is None or version.returncode != 0:
         return {"installed": False, "running": False, "containers": []}
 
-    installed = True
-    running = True
-    containers = []
-    r = _docker_run(["ps", "--format", "{{.Names}}|{{.Status}}|{{.Ports}}"])
-    if r and r.returncode == 0:
-        for line in r.stdout.strip().splitlines():
-            if not line.strip():
-                continue
-            name, status, ports = (line + "||").split("|", 2)
-            containers.append({"name": name.strip(), "status": status.strip(), "ports": ports.strip()})
+    result = _docker_run(["ps", "--format", "{{.Names}}|{{.Status}}|{{.Ports}}"])
+    if result is None or result.returncode != 0:
+        return {"installed": True, "running": False, "containers": []}
 
-    return {"installed": installed, "running": running, "containers": containers}
+    containers = []
+    for line in result.stdout.strip().splitlines():
+        if not line.strip():
+            continue
+        name, status, ports = (line + "||").split("|", 2)
+        containers.append({"name": name.strip(), "status": status.strip(), "ports": ports.strip()})
+
+    return {"installed": True, "running": True, "containers": containers}
 
 
 def get_thehive_status():
