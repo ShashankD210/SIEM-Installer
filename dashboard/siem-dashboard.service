@@ -4,7 +4,8 @@ After=network.target
 
 [Service]
 Type=simple
-User=root
+User=siem-dashboard
+Group=siem-dashboard
 WorkingDirectory=/opt/siem-dashboard
 Environment=SIEM_DASHBOARD_HOST=127.0.0.1
 ExecStart=/usr/bin/python3 /opt/siem-dashboard/app.py
@@ -14,7 +15,13 @@ UMask=0077
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectHome=true
-ProtectSystem=full
+ProtectSystem=strict
+ProtectKernelLogs=true
+ProtectClock=true
+RestrictNamespaces=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectControlGroups=true

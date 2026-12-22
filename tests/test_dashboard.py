@@ -31,7 +31,7 @@ class DockerStatusTests(unittest.TestCase):
             )
 
     def test_parses_running_containers(self):
-        output = "thehive|Up 2 minutes|127.0.0.1:9000->9000/tcp\n"
+        output = "thehive|Up 2 minutes (healthy)|127.0.0.1:9000->9000/tcp\\n"
         with patch.object(
             dashboard,
             "_docker_run",
@@ -42,7 +42,69 @@ class DockerStatusTests(unittest.TestCase):
         self.assertTrue(status["installed"])
         self.assertTrue(status["running"])
         self.assertEqual(status["containers"][0]["name"], "thehive")
-        self.assertEqual(status["containers"][0]["status"], "Up 2 minutes")
+        self.assertTrue(status["containers"][0]["running"])
+        self.assertEqual(status["containers"][0]["health"], "healthy")
+
+    def test_reports_unhealthy_container_separately_from_running(self):
+        output = "thehive|Up 2 minutes (unhealthy)|127.0.0.1:9000->9000/tcp\\n"
+        with patch.object(
+            dashboard,
+            "_docker_run",
+            side_effect=[command_result(), command_result(stdout=output)],
+        ):
+            status = dashboard.get_docker_status()
+        self.assertTrue(status["running"])
+        self.assertTrue(status["containers"][0]["running"])
+        self.assertEqual(status["containers"][0]["health"], "unhealthy")
+
+    def test_reports_stopped_container_from_all_containers_inventory(self):
+        output = "cortex|Exited (1) 2 minutes ago||\\n"
+        with patch.object(
+            dashboard,
+            "_docker_run",
+            side_effect=[command_result(), command_result(stdout=output)],
+        ):
+            status = dashboard.get_docker_status()
+        self.assertTrue(status["running"])
+        self.assertFalse(status["containers"][0]["running"])
+        self.assertEqual(status["containers"][0]["health"], "not-running")
+
+
+class DashboardHealthTests(unittest.TestCase):
+    def test_docker_detection_does_not_depend_on_case_management_marker(self):
+        docker = {"installed": True, "running": True, "containers": []}
+        with patch.object(dashboard, "_installed_components", return_value=["wazuh"]), \
+             patch.object(dashboard, "get_docker_status", return_value=docker), \
+             patch.object(dashboard, "get_wazuh_summary", return_value={"running": True}):
+            status = dashboard.get_component_status()
+        self.assertTrue(status["docker"]["installed"])
+        self.assertTrue(status["docker"]["running"])
+
+    def test_unhealthy_container_degrades_health(self):
+        component_status = {
+            "wazuh": {"installed": False, "running": False},
+            "suricata": {"installed": False, "running": False},
+            "thehive": {"installed": True, "running": True, "health": "unhealthy"},
+            "cortex": {"installed": True, "running": True, "health": "healthy"},
+            "docker": {"installed": True, "running": True, "containers": [
+                {"name": "thehive", "running": True, "health": "unhealthy"}
+            ]},
+        }
+        with patch.object(dashboard, "_installed_components", return_value=["case-mgmt"]), \
+             patch.object(dashboard, "get_component_status", return_value=component_status), \
+             patch.object(dashboard, "get_system_metrics", return_value={}), \
+             patch.object(dashboard, "get_wazuh_summary", return_value={}), \
+             patch.object(dashboard, "get_wazuh_alerts", return_value=[]), \
+             patch.object(dashboard, "get_suricata_stats_json", return_value={}), \
+             patch.object(dashboard, "get_suricata_alerts", return_value=[]), \
+             patch.object(dashboard, "get_docker_status", return_value={}), \
+             patch.object(dashboard, "get_thehive_status", return_value={}), \
+             patch.object(dashboard, "get_cortex_status", return_value={}), \
+             patch.object(dashboard, "get_recent_logs", return_value=[]), \
+             patch.object(dashboard, "_read_file_safe", return_value=[]):
+            health = dashboard.get_health()
+        self.assertEqual(health["status"], "degraded")
+        self.assertIn("Docker container thehive is unhealthy", health["errors"])
 
 
 

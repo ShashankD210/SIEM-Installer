@@ -27,5 +27,11 @@ jobs:
           bash -n install-siem.sh
           bash -n start-dashboard.sh
           bash -n scripts/verify-deployment.sh
+          bash -n scripts/verify-wazuh-installer.sh
+          bash -n scripts/configure-dashboard-access.sh
+          sh -n scripts/siem-dashboard-docker-status
+          bash -n tests/test-installer-integrity.sh
+      - name: Run installer integrity tests
+        run: bash tests/test-installer-integrity.sh
       - name: Run unit tests
         run: python -m unittest discover -v

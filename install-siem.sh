@@ -256,7 +256,9 @@ install_wazuh() {
   if ! curl -fSL --retry 3 --retry-delay 5 -o "$tmp_script" "$WAZUH_INSTALL_URL"; then
     die "Failed to download Wazuh installer from ${WAZUH_INSTALL_URL} after retries."
   fi
-  chmod +x "$tmp_script"
+  WAZUH_INSTALLER_SHA512="${WAZUH_INSTALLER_SHA512:-}" \
+    bash "$(dirname "$0")/scripts/verify-wazuh-installer.sh" "$tmp_script"
+  chmod 0700 "$tmp_script"
 
   log "Running Wazuh all-in-one installer (this can take 10-20 minutes)..."
   set +e
@@ -563,6 +565,10 @@ main() {
   [[ "$DO_SURICATA" -eq 1 ]] && install_suricata
   [[ "$DO_WAZUH" -eq 1 && "$DO_SURICATA" -eq 1 ]] && integrate_suricata_wazuh
   [[ "$DO_CASE_MGMT" -eq 1 ]] && install_case_mgmt
+
+  step "Configuring least-privilege dashboard access"
+  apt-get install -y acl sudo | tee -a "$LOG_FILE"
+  bash "$(dirname "$0")/scripts/configure-dashboard-access.sh"
 
   print_summary
   ok "Done."
