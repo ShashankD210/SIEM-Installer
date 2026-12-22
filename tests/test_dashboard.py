@@ -1,6 +1,8 @@
 """Unit tests for SIEM dashboard status helpers."""
 
 import unittest
+import tempfile
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -9,6 +11,46 @@ from dashboard import app as dashboard
 
 def command_result(returncode=0, stdout="", stderr=""):
     return SimpleNamespace(returncode=returncode, stdout=stdout, stderr=stderr)
+
+
+class LogTailTests(unittest.TestCase):
+    def test_tail_lines_returns_only_requested_trailing_lines(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "large.log"
+            path.write_text("one\ntwo\nthree\n", encoding="utf-8")
+            self.assertEqual(dashboard._tail_lines(path, 2), ["two", "three"])
+
+    def test_tail_helpers_do_not_use_read_text(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "events.json"
+            path.write_text('{"event":1}\n{"event":2}\n', encoding="utf-8")
+            with patch.object(Path, "read_text", side_effect=AssertionError("unbounded read")):
+                self.assertEqual(dashboard._read_file_safe(path, 1), ['{"event":2}'])
+                self.assertEqual(dashboard._tail_json_lines(path, 1), [{"event": 2}])
+
+    def test_non_positive_tail_limit_returns_empty(self):
+        self.assertEqual(dashboard._tail_lines("/does/not/matter", 0), [])
+
+
+class WazuhHealthTests(unittest.TestCase):
+    def test_indexer_stopped_means_wazuh_not_healthy(self):
+        with patch.object(dashboard, "_installed_components", return_value=["wazuh"]), \
+             patch.object(dashboard, "_is_service_active", side_effect=[True, False, True]), \
+             patch.object(dashboard, "_get_wazuh_api_base", return_value=None):
+            summary = dashboard.get_wazuh_summary()
+        self.assertFalse(summary["running"])
+        self.assertFalse(summary["details"]["services_healthy"])
+        self.assertTrue(summary["details"]["dashboard"])
+        self.assertFalse(summary["details"]["indexer"])
+        self.assertTrue(summary["details"]["manager"])
+
+    def test_all_wazuh_core_services_must_be_active(self):
+        with patch.object(dashboard, "_installed_components", return_value=["wazuh"]), \
+             patch.object(dashboard, "_is_service_active", return_value=True), \
+             patch.object(dashboard, "_get_wazuh_api_base", return_value="https://localhost:9200"):
+            summary = dashboard.get_wazuh_summary()
+        self.assertTrue(summary["running"])
+        self.assertTrue(summary["details"]["services_healthy"])
 
 
 class DockerStatusTests(unittest.TestCase):
