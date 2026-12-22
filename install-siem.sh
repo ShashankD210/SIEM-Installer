@@ -251,7 +251,10 @@ install_wazuh() {
   prepare_wazuh_repo
   purge_existing_wazuh
 
-  local tmp_script="/tmp/wazuh-install.sh"
+  # Create the privileged bootstrap file inside root's private home rather
+  # than a predictable path in world-writable /tmp.
+  local tmp_script
+  tmp_script="$(mktemp /root/wazuh-install.XXXXXX)" || die "Could not create a private Wazuh installer file."
   log "Downloading Wazuh installer from ${WAZUH_INSTALL_URL}..."
   if ! curl -fSL --retry 3 --retry-delay 5 -o "$tmp_script" "$WAZUH_INSTALL_URL"; then
     die "Failed to download Wazuh installer from ${WAZUH_INSTALL_URL} after retries."
