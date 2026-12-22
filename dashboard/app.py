@@ -233,21 +233,22 @@ def get_suricata_alerts(limit=50):
 # Docker / Case management / TheHive / Cortex
 # ---------------------------------------------------------------------------
 def get_docker_status():
-    if not _docker_run(["--version"]):
+    version = _docker_run(["--version"])
+    if version is None or version.returncode != 0:
         return {"installed": False, "running": False, "containers": []}
 
-    installed = True
-    running = True
-    containers = []
-    r = _docker_run(["ps", "--format", "{{.Names}}|{{.Status}}|{{.Ports}}"])
-    if r and r.returncode == 0:
-        for line in r.stdout.strip().splitlines():
-            if not line.strip():
-                continue
-            name, status, ports = (line + "||").split("|", 2)
-            containers.append({"name": name.strip(), "status": status.strip(), "ports": ports.strip()})
+    result = _docker_run(["ps", "--format", "{{.Names}}|{{.Status}}|{{.Ports}}"])
+    if result is None or result.returncode != 0:
+        return {"installed": True, "running": False, "containers": []}
 
-    return {"installed": installed, "running": running, "containers": containers}
+    containers = []
+    for line in result.stdout.strip().splitlines():
+        if not line.strip():
+            continue
+        name, status, ports = (line + "||").split("|", 2)
+        containers.append({"name": name.strip(), "status": status.strip(), "ports": ports.strip()})
+
+    return {"installed": True, "running": True, "containers": containers}
 
 
 def get_thehive_status():
@@ -552,10 +553,18 @@ def api_health():
 
 if __name__ == "__main__":
     import sys
+
     port = 9800
     if len(sys.argv) > 1:
         try:
             port = int(sys.argv[1])
-        except ValueError:
-            pass
-    app.run(host="0.0.0.0", port=port, debug=True)
+        except ValueError as exc:
+            raise SystemExit("Port must be an integer between 1 and 65535.") from exc
+
+    if not 1 <= port <= 65535:
+        raise SystemExit("Port must be an integer between 1 and 65535.")
+
+    # The dashboard exposes sensitive host and SIEM telemetry. Keep it local by
+    # default; use a separately secured reverse proxy for remote access.
+    host = os.environ.get("SIEM_DASHBOARD_HOST", "127.0.0.1")
+    app.run(host=host, port=port, debug=False)
