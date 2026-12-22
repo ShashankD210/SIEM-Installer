@@ -164,7 +164,7 @@ A Flask-based web dashboard monitors the SIEM stack in real-time.
 ./start-dashboard.sh
 ```
 
-Open http://localhost:9800 in your browser. Note: If Wazuh Dashboard is also running on port 9200, the SIEM Dashboard now defaults to port 9800 to avoid conflicts.
+Open http://127.0.0.1:9800 in your browser. The dashboard binds to loopback by default because its APIs expose host metrics and security logs. If remote access is required, use an authenticated HTTPS reverse proxy; do not expose the Flask development server directly. If Wazuh Dashboard is also running on port 9200, the SIEM Dashboard uses port 9800 to avoid conflicts.
 
 ```bash
 ./start-dashboard.sh 9090
