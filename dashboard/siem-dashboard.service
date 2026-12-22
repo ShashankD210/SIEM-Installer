@@ -9,6 +9,7 @@ User=siem-dashboard
 Group=siem-dashboard
 WorkingDirectory=/opt/siem-dashboard
 Environment=SIEM_DASHBOARD_HOST=127.0.0.1
+Environment=PYTHONDONTWRITEBYTECODE=1
 ExecStart=/opt/siem-dashboard/.venv/bin/python /opt/siem-dashboard/app.py
 Restart=on-failure
 RestartSec=5
