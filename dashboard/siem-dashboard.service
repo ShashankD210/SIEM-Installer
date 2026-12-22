@@ -13,7 +13,7 @@ ExecStart=/usr/bin/python3 /opt/siem-dashboard/app.py
 Restart=on-failure
 RestartSec=5
 UMask=0077
-# The sudoers rule delegates one fixed read-only Docker inventory command.
+# Docker inventory is read from a group-readable snapshot; no sudo access is granted.
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectHome=true
