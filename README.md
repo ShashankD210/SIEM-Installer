@@ -195,7 +195,8 @@ The service runs as the dedicated `siem-dashboard` account, not root. The instal
 provisions read-only ACLs for the specific SIEM log files and a fixed, root-owned
 Docker inventory wrapper; it does not add the account to the `docker` group or
 grant access to Wazuh credential archives. For a manual dashboard deployment,
-run `sudo bash scripts/configure-dashboard-access.sh` before enabling the service.
+run `sudo apt-get install -y acl sudo
+sudo bash scripts/configure-dashboard-access.sh` before enabling the service.
 Keep its loopback-only bind. For remote access, use an authenticated HTTPS reverse
 proxy rather than exposing the Flask server.
 
