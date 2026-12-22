@@ -24,7 +24,7 @@ if command -v docker >/dev/null 2>&1; then
   if docker info >/dev/null 2>&1; then
     pass "Docker daemon responds"
     docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
-    if docker ps --format '{{.Ports}}' | grep -E '(^|, )0\.0\.0\.0:(9000|9001)->'; then
+    if docker ps --format '{{.Ports}}' | grep -E '(^|, )(0\.0\.0\.0|:::):(9000|9001)->'; then
       fail "TheHive/Cortex port is bound to all interfaces; restrict it to loopback or a trusted proxy"
     fi
     pass "No TheHive/Cortex wildcard port binding detected"
