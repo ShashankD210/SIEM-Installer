@@ -347,6 +347,10 @@ sudo rm -rf /etc/siem-installer
 
 ## Troubleshooting
 
+### Existing Wazuh Installation Detected
+
+The installer now refuses to automatically purge an existing Wazuh installation. This protects existing alerts, agent data, configuration, and credentials. Back up the host and use the documented uninstall procedure only when you intentionally want to remove the existing deployment before reinstalling.
+
 ### Wazuh Installation Failed
 
 If Wazuh fails with exit code 1, check the detailed logs:
