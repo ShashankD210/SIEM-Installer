@@ -178,11 +178,22 @@ Open http://127.0.0.1:9800 in your browser. The dashboard binds to loopback by d
 
 ### Auto-start with systemd
 
+The service unit expects the dashboard application under `/opt/siem-dashboard`.
+Install the application files there before enabling the service:
+
 ```bash
-sudo cp dashboard/siem-dashboard.service /etc/systemd/system/
+sudo install -d -m 0755 /opt/siem-dashboard/templates /opt/siem-dashboard/static
+sudo install -m 0644 dashboard/app.py /opt/siem-dashboard/app.py
+sudo install -m 0644 dashboard/templates/dashboard.html /opt/siem-dashboard/templates/dashboard.html
+sudo install -m 0644 dashboard/static/style.css /opt/siem-dashboard/static/style.css
+sudo install -m 0644 dashboard/siem-dashboard.service /etc/systemd/system/siem-dashboard.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now siem-dashboard
 ```
+
+The service runs with elevated privileges to read system SIEM telemetry, so keep
+its loopback-only bind and systemd restrictions in place. For remote access, use
+an authenticated HTTPS reverse proxy rather than exposing the Flask server.
 
 ### Dashboard Tabs
 
