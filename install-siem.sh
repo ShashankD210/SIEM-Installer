@@ -523,6 +523,9 @@ uninstall_all() {
     ok "Wazuh removed."
   fi
 
+  step "Removing dashboard runtime and dashboard-only access"
+  bash "$(dirname "$0")/scripts/remove-dashboard-access.sh"
+
   rm -rf "$STATE_DIR"
   ok "Uninstall complete."
 }
