@@ -6,9 +6,20 @@ After=network.target
 Type=simple
 User=root
 WorkingDirectory=/opt/siem-dashboard
+Environment=SIEM_DASHBOARD_HOST=127.0.0.1
 ExecStart=/usr/bin/python3 /opt/siem-dashboard/app.py
 Restart=on-failure
 RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
 
 [Install]
 WantedBy=multi-user.target
