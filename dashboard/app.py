@@ -66,13 +66,33 @@ def _docker_run(args):
 
 
 def _tail_lines(path, lines):
-    """Read a bounded number of trailing lines without loading a whole SIEM log."""
+    """Read a bounded tail with bounded memory and I/O, even for multi-GB logs."""
     try:
         limit = max(0, int(lines))
         if limit == 0:
             return []
-        with Path(path).open("r", encoding="utf-8", errors="replace") as stream:
-            return [line.rstrip("\r\n") for line in deque(stream, maxlen=limit)]
+        max_bytes = 4 * 1024 * 1024
+        block_size = 8192
+        chunks = []
+        bytes_read = 0
+        newline_count = 0
+        with Path(path).open("rb") as stream:
+            position = stream.seek(0, os.SEEK_END)
+            while position > 0 and bytes_read < max_bytes and newline_count <= limit:
+                size = min(block_size, position, max_bytes - bytes_read)
+                position -= size
+                stream.seek(position)
+                chunk = stream.read(size)
+                chunks.append(chunk)
+                bytes_read += len(chunk)
+                newline_count += chunk.count(b"\n")
+        data = b"".join(reversed(chunks))
+        if position > 0 and b"\n" in data:
+            data = data.split(b"\n", 1)[1]
+        return [
+            line.decode("utf-8", errors="replace")
+            for line in data.splitlines()[-limit:]
+        ]
     except (OSError, ValueError, TypeError):
         return []
 
