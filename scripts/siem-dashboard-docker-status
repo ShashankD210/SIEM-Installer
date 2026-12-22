@@ -1,9 +1,21 @@
-#!/bin/sh
-# This root-owned wrapper intentionally accepts no arguments.
-# It exposes container names, states, and published ports only.
-set -eu
-if [ "$#" -ne 0 ]; then
-  echo "Arguments are not permitted" >&2
-  exit 2
+#!/usr/bin/env bash
+# Root-only refresh job. It exposes a fixed, read-only Docker inventory snapshot.
+set -euo pipefail
+[[ "$EUID" -eq 0 ]] || { echo "Run this helper as root." >&2; exit 1; }
+
+install -d -o root -g siem-dashboard -m 0750 /run/siem-dashboard
+tmp="$(mktemp /run/siem-dashboard/.docker-status.XXXXXX)"
+trap 'rm -f "$tmp"' EXIT
+
+if ! command -v docker >/dev/null 2>&1; then
+  printf '%s\n' "__DOCKER_NOT_INSTALLED__" > "$tmp"
+elif ! output="$(/usr/bin/docker ps -a --format '{{.Names}}|{{.Status}}|{{.Ports}}' 2>/dev/null)"; then
+  printf '%s\n' "__DOCKER_DAEMON_UNAVAILABLE__" > "$tmp"
+else
+  printf '%s\n' "$output" > "$tmp"
 fi
-exec /usr/bin/docker ps -a --format '{{.Names}}|{{.Status}}|{{.Ports}}'
+
+chown root:siem-dashboard "$tmp"
+chmod 0640 "$tmp"
+mv -f "$tmp" /run/siem-dashboard/docker-status
+trap - EXIT
