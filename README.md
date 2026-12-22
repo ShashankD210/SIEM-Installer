@@ -227,7 +227,7 @@ proxy rather than exposing the Flask server.
 
 ### Dashboard Auto-Refresh
 
-The dashboard automatically refreshes every 5 seconds. File-backed log endpoints read a bounded tail instead of loading entire SIEM logs into memory. File-backed log endpoints read a bounded tail instead of loading entire SIEM logs into memory. Log endpoints read only a bounded tail of each file to avoid loading large SIEM logs into memory. You can also click the **🔄 Refresh Now** button in the header to force an immediate update. All API requests use cache-busting parameters to ensure fresh data after component installation.
+The dashboard automatically refreshes every 5 seconds. File-backed log endpoints read a bounded tail (up to 4 MiB) instead of loading entire SIEM logs into memory. File-backed log endpoints read a bounded tail instead of loading entire SIEM logs into memory. File-backed log endpoints read a bounded tail instead of loading entire SIEM logs into memory. Log endpoints read only a bounded tail of each file to avoid loading large SIEM logs into memory. You can also click the **🔄 Refresh Now** button in the header to force an immediate update. All API requests use cache-busting parameters to ensure fresh data after component installation.
 
 ### System Health
 
@@ -306,9 +306,9 @@ them against the host's intended deployment topology.
 
 To collect non-secret host facts for a deployment review, run:
 
-\`\`\`bash
+```bash
 sudo bash scripts/collect-environment-report.sh
-\`\`\`
+```
 
 The report includes OS/kernel, CPU/RAM/disk, package and service versions,
 listening sockets, selected ACL readability checks, Docker state, time sync,
@@ -333,7 +333,7 @@ and port details before sharing the output.
 - The dashboard remains loopback-only by default and API responses disable
   caching. For remote operator access, place it behind an authenticated HTTPS
   reverse proxy and restrict access at the network/firewall layer. Do not publish
-  Flask directly to the internet.
+  the dashboard directly to the internet.
 
 ### Production deployment checklist
 
