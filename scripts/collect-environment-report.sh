@@ -21,6 +21,8 @@ readable_as_dashboard() {
   local path="$1"
   if ! id siem-dashboard >/dev/null 2>&1; then
     printf 'dashboard-user-missing  %s\n' "$path"
+  elif [[ ! -e "$path" ]]; then
+    printf 'missing                %s\n' "$path"
   elif runuser -u siem-dashboard -- test -r "$path" 2>/dev/null; then
     printf 'readable               %s\n' "$path"
   else
