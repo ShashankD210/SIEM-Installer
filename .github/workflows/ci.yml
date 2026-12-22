@@ -27,6 +27,8 @@ jobs:
           bash -n install-siem.sh
           bash -n start-dashboard.sh
           bash -n scripts/verify-deployment.sh
+          bash -n scripts/collect-environment-report.sh
+          bash -n scripts/install-dashboard.sh
           bash -n scripts/verify-wazuh-installer.sh
           bash -n scripts/configure-dashboard-access.sh
           sh -n scripts/siem-dashboard-docker-status
