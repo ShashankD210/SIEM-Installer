@@ -15,6 +15,8 @@ if ! getent group "$SERVICE_GROUP" >/dev/null; then
 fi
 if ! getent passwd "$SERVICE_USER" >/dev/null; then
   useradd --system --gid "$SERVICE_GROUP" --home-dir /nonexistent --no-create-home --shell /usr/sbin/nologin "$SERVICE_USER"
+else
+  usermod --gid "$SERVICE_GROUP" --home /nonexistent --shell /usr/sbin/nologin "$SERVICE_USER"
 fi
 
 install -d -o root -g root -m 0755 /usr/local/libexec

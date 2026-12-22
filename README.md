@@ -26,7 +26,7 @@ Required packages: `flask`, `psutil`
 ## Quick Start
 
 ```bash
-sudo ./install-siem.sh
+sudo env WAZUH_INSTALLER_SHA512='<128-character trusted SHA-512 digest>' ./install-siem.sh
 ```
 
 This installs Wazuh + Suricata (default).
@@ -47,13 +47,13 @@ This installs Wazuh + Suricata (default).
 ### Full Stack Install
 
 ```bash
-sudo ./install-siem.sh --yes
+sudo env WAZUH_INSTALLER_SHA512='<128-character trusted SHA-512 digest>' ./install-siem.sh --yes
 ```
 
 ### Wazuh Only
 
 ```bash
-sudo ./install-siem.sh --wazuh-only --yes
+sudo env WAZUH_INSTALLER_SHA512='<128-character trusted SHA-512 digest>' ./install-siem.sh --wazuh-only --yes
 ```
 
 ### Suricata Only
@@ -65,7 +65,7 @@ sudo ./install-siem.sh --suricata-only --interface eth0 --yes
 ### With Case Management
 
 ```bash
-sudo ./install-siem.sh --with-case-mgmt --yes
+sudo env WAZUH_INSTALLER_SHA512='<128-character trusted SHA-512 digest>' ./install-siem.sh --with-case-mgmt --yes
 ```
 
 ### Uninstall Everything
@@ -191,9 +191,14 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now siem-dashboard
 ```
 
-The service runs with elevated privileges to read system SIEM telemetry, so keep
-its loopback-only bind and systemd restrictions in place. For remote access, use
-an authenticated HTTPS reverse proxy rather than exposing the Flask server.
+The service runs as the dedicated `siem-dashboard` account, not root. The installer
+provisions read-only ACLs for the specific SIEM log files and a fixed, root-owned
+Docker inventory wrapper; it does not add the account to the `docker` group or
+grant access to Wazuh credential archives. For a manual dashboard deployment,
+run `sudo apt-get install -y acl sudo
+sudo bash scripts/configure-dashboard-access.sh` before enabling the service.
+Keep its loopback-only bind. For remote access, use an authenticated HTTPS reverse
+proxy rather than exposing the Flask server.
 
 ### Dashboard Tabs
 
@@ -246,17 +251,14 @@ If the dashboard shows stale data or missing components:
 
 1. Click **🔄 Refresh Now**
 2. Verify `/etc/siem-installer/installed_components` exists and contains the component name
-3. Ensure the dashboard is running with sufficient permissions to read logs and systemd state:
+3. For a systemd deployment, ensure the service account and ACLs are provisioned:
    ```bash
-   sudo ./start-dashboard.sh
-   ```
-   Or install as systemd service:
-   ```bash
-   sudo cp dashboard/siem-dashboard.service /etc/systemd/system/
+   sudo bash scripts/configure-dashboard-access.sh
+   sudo install -m 0644 dashboard/siem-dashboard.service /etc/systemd/system/siem-dashboard.service
    sudo systemctl daemon-reload
    sudo systemctl enable --now siem-dashboard
    ```
-4. Check browser console for endpoint errors
+4. Check `journalctl -u siem-dashboard` and the browser console for endpoint errors. Do not run the dashboard as root to work around missing ACLs.
 
 ### Files
 
@@ -269,6 +271,25 @@ dashboard/
 │   └── style.css            # Dark theme + tables + tabs
 └── siem-dashboard.service   # systemd unit for auto-start
 ```
+
+## Wazuh installer integrity
+
+The Wazuh installation assistant is downloaded and executed with root privileges.
+Before execution, this installer now requires an independently obtained SHA-512
+pin. Obtain the 128-character digest through a trusted, separate channel (for
+example, a verified vendor release artifact or an internally approved mirror),
+then pass it explicitly:
+
+```bash
+sudo env WAZUH_INSTALLER_SHA512='<128-character trusted SHA-512 digest>' ./install-siem.sh --yes
+```
+
+Do not calculate the expected digest from the same downloaded file and treat
+that as independent verification. If the digest is missing, malformed, or does
+not match, the installer stops before running the Wazuh script. Wazuh's
+installation assistant separately verifies package signatures against the
+Wazuh signing key; this SHA-512 pin protects the bootstrap script itself.
+Update the pin only after independently validating the new installer artifact.
 
 ## Post-deployment verification
 
@@ -289,8 +310,11 @@ them against the host's intended deployment topology.
 - Suricata alerts are read only from `/var/log/suricata/eve.json` and filtered
   to EVE records whose `event_type` is `alert`; flow and other telemetry records
   are not counted as alerts.
-- Docker container health is reported separately from the container's running
-  state. A running container is not necessarily a healthy application.
+- Docker inventory uses a fixed root-owned wrapper that returns only container
+  names, states, and published ports. The dashboard distinguishes running state
+  from Docker healthchecks and reports unhealthy containers as degraded.
+- Docker installation detection is independent of whether TheHive/Cortex is
+  selected in the installer state file.
 - The Wazuh agent count shown by the dashboard is a filesystem-based estimate,
   not an authoritative Wazuh API inventory. Confirm agent totals and connectivity
   in the Wazuh UI/API before using them for operational decisions.
