@@ -72,7 +72,7 @@ def _tail_lines(path, lines):
         if limit == 0:
             return []
         with Path(path).open("r", encoding="utf-8", errors="replace") as stream:
-            return [line.rstrip("\\r\\n") for line in deque(stream, maxlen=limit)]
+            return [line.rstrip("\r\n") for line in deque(stream, maxlen=limit)]
     except (OSError, ValueError, TypeError):
         return []
 
@@ -216,7 +216,7 @@ def get_suricata_stats_json():
     if not stats_path.exists():
         return stats
     try:
-        text = "\\n".join(_tail_lines(stats_path, 200))
+        text = "\n".join(_tail_lines(stats_path, 200))
         for key in ["uptime", "pcap_cnt", "pkts", "drop", "overrun", "errors"]:
             m = re.search(rf"{re.escape(key)}\s*[:=]\s*(\S+)", text, re.IGNORECASE)
             if m:
@@ -615,4 +615,5 @@ if __name__ == "__main__":
     # The dashboard exposes sensitive host and SIEM telemetry. Keep it local by
     # default; use a separately secured reverse proxy for remote access.
     host = os.environ.get("SIEM_DASHBOARD_HOST", "127.0.0.1")
-    from waitress import serve\n    serve(app, host=host, port=port, threads=8)
+    from waitress import serve
+    serve(app, host=host, port=port, threads=8)
