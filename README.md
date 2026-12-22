@@ -21,7 +21,7 @@ Open-source SIEM stack installer for Debian/Ubuntu. Deploys configurable combina
 pip install -r requirements.txt
 ```
 
-Required packages: `flask`, `psutil`, `waitress`, `waitress`
+Required packages: `flask`, `psutil`, `waitress`
 
 ## Quick Start
 
@@ -178,8 +178,8 @@ Open http://127.0.0.1:9800 in your browser. The dashboard binds to loopback by d
 
 ### Auto-start with systemd
 
-The service unit expects the dashboard application under `/opt/siem-dashboard`.
-Install the application files there before enabling the service:
+The production installer creates a root-owned virtual environment, installs dependencies,
+provisions the non-root service account and ACLs, and enables the systemd service:
 
 ```bash
 sudo bash scripts/install-dashboard.sh
@@ -189,8 +189,9 @@ The service runs as the dedicated `siem-dashboard` account, not root. The instal
 provisions read-only ACLs for selected SIEM logs and a separate, sandboxed
 root-owned oneshot service that refreshes a group-readable Docker status snapshot.
 The dashboard never receives Docker socket access, sudo rights, or access to
-Wazuh credential archives. The access helper also installs and enables the isolated Docker status service
-and timer. Keep the dashboard's loopback-only bind. For remote access, use an authenticated HTTPS reverse
+Wazuh credential archives. Its log view reads a separate high-level INFO mirror;
+the full installer log is not readable by the dashboard because vendor output may
+contain generated credentials. Keep the dashboard's loopback-only bind. For remote access, use an authenticated HTTPS reverse
 proxy rather than exposing the Flask server.
 
 ### Dashboard Tabs
@@ -226,7 +227,7 @@ proxy rather than exposing the Flask server.
 
 ### Dashboard Auto-Refresh
 
-The dashboard automatically refreshes every 5 seconds. File-backed log endpoints read a bounded tail instead of loading entire SIEM logs into memory. Log endpoints read only a bounded tail of each file to avoid loading large SIEM logs into memory. You can also click the **🔄 Refresh Now** button in the header to force an immediate update. All API requests use cache-busting parameters to ensure fresh data after component installation.
+The dashboard automatically refreshes every 5 seconds. File-backed log endpoints read a bounded tail instead of loading entire SIEM logs into memory. File-backed log endpoints read a bounded tail instead of loading entire SIEM logs into memory. Log endpoints read only a bounded tail of each file to avoid loading large SIEM logs into memory. You can also click the **🔄 Refresh Now** button in the header to force an immediate update. All API requests use cache-busting parameters to ensure fresh data after component installation.
 
 ### System Health
 
@@ -264,7 +265,13 @@ dashboard/
 
 ## Wazuh installer integrity
 
-This installer intentionally remains on the Wazuh 4.14 release line. Wazuh 5.0\nis a major architecture change with different manager paths and migration\nrequirements. The current dashboard and ACL helpers target Wazuh 4.x; Wazuh 5.x\nis not supported until a dedicated migration and compatibility implementation\nis reviewed and host-tested. Do not point an existing 4.x host at a 5.x installer.\n\n
+This installer intentionally remains on the Wazuh 4.14 release line. Wazuh 5.0
+is a major architecture change with different manager paths and migration
+requirements. The current dashboard and ACL helpers target Wazuh 4.x; Wazuh 5.x
+is not supported until a dedicated migration and compatibility implementation
+is reviewed and host-tested. Do not point an existing 4.x host at a 5.x installer.
+
+
 The Wazuh installation assistant is downloaded and executed with root privileges.
 Before execution, this installer now requires an independently obtained SHA-512
 pin. Obtain the 128-character digest through a trusted, separate channel (for
@@ -290,10 +297,24 @@ After installation, run the read-only verification helper as root:
 sudo bash scripts/verify-deployment.sh
 ```
 
-It checks the dashboard service and loopback health endpoint, Docker daemon
-availability, published container ports, and whether the dashboard is bound to
-a wildcard interface. Warnings are not proof of compromise or failure; investigate
+It checks the dashboard service identity and loopback health endpoint, the Docker
+status timer and snapshot permissions, Docker daemon availability, published
+container ports, and whether the dashboard is bound to a wildcard interface. Warnings are not proof of compromise or failure; investigate
 them against the host's intended deployment topology.
+
+### Host environment report
+
+To collect non-secret host facts for a deployment review, run:
+
+\`\`\`bash
+sudo bash scripts/collect-environment-report.sh
+\`\`\`
+
+The report includes OS/kernel, CPU/RAM/disk, package and service versions,
+listening sockets, selected ACL readability checks, Docker state, time sync,
+and dashboard health. It deliberately omits credentials, environment variables,
+configuration contents, and log contents. Review hostnames, interface addresses,
+and port details before sharing the output.
 
 ### Monitoring accuracy and exposure
 
@@ -326,9 +347,9 @@ them against the host's intended deployment topology.
 5. Verify sensor interface visibility, time synchronization, log ingestion,
    alert generation, and retention after installation.
 6. Review upstream installer integrity and release provenance before each
-   privileged Wazuh installer update. The installer currently downloads the
-   vendor script over HTTPS but does not pin a checksum or verify a detached
-   signature; treat that as a remaining supply-chain hardening task.
+   privileged Wazuh installer update. The installer requires an independently sourced SHA-512 pin for the Wazuh
+   bootstrap script, and the Wazuh assistant verifies package signatures.
+   Keep the pin under change control; never calculate it from the downloaded file.
 7. Run the CI workflow and this host-side verification script after changes.
    CI validates syntax and unit tests; it does not prove the complete SIEM stack
    works on a production host.
