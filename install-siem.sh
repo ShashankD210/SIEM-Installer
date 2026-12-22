@@ -240,16 +240,9 @@ prepare_wazuh_repo() {
 }
 
 purge_existing_wazuh() {
-  if ! dpkg -l | grep -qE "^ii\s+(wazuh|filebeat)-"; then
-    return 0
+  if dpkg -l | grep -qE "^ii\s+(wazuh|filebeat)-"; then
+    die "Existing Wazuh packages detected. Automatic removal is disabled to protect existing SIEM data. Back up your data and use the explicit uninstall procedure before reinstalling."
   fi
-
-  warn "Existing Wazuh packages detected. Purging before reinstall..."
-  systemctl stop wazuh-dashboard wazuh-indexer wazuh-manager 2>/dev/null || true
-  apt-get purge -y wazuh-* filebeat 2>/dev/null || true
-  apt-get autoremove -y 2>/dev/null || true
-  rm -rf /var/ossec /etc/wazuh-indexer /etc/wazuh-dashboard
-  ok "Previous Wazuh installation cleaned up."
 }
 
 install_wazuh() {
