@@ -187,6 +187,8 @@ sudo install -m 0644 dashboard/app.py /opt/siem-dashboard/app.py
 sudo install -m 0644 dashboard/templates/dashboard.html /opt/siem-dashboard/templates/dashboard.html
 sudo install -m 0644 dashboard/static/style.css /opt/siem-dashboard/static/style.css
 sudo install -m 0644 dashboard/siem-dashboard.service /etc/systemd/system/siem-dashboard.service
+sudo apt-get install -y acl
+sudo bash scripts/configure-dashboard-access.sh
 sudo systemctl daemon-reload
 sudo systemctl enable --now siem-dashboard
 ```
@@ -195,12 +197,8 @@ The service runs as the dedicated `siem-dashboard` account, not root. The instal
 provisions read-only ACLs for selected SIEM logs and a separate, sandboxed
 root-owned oneshot service that refreshes a group-readable Docker status snapshot.
 The dashboard never receives Docker socket access, sudo rights, or access to
-Wazuh credential archives. For a manual dashboard deployment, run:
-```bash
-sudo apt-get install -y acl
-sudo bash scripts/configure-dashboard-access.sh
-```
-Keep its loopback-only bind. For remote access, use an authenticated HTTPS reverse
+Wazuh credential archives. The access helper also installs and enables the isolated Docker status service
+and timer. Keep the dashboard's loopback-only bind. For remote access, use an authenticated HTTPS reverse
 proxy rather than exposing the Flask server.
 
 ### Dashboard Tabs
@@ -450,7 +448,7 @@ sudo tail -n 30 /var/log/install-siem.log
 
 1. If you see `403 Forbidden` from `packages.wazuh.com`, the installer now continues anyway and attempts the direct download. Re-run:
    ```bash
-   sudo ./install-siem.sh --yes
+   sudo env WAZUH_INSTALLER_SHA512='<128-character trusted SHA-512 digest>' ./install-siem.sh --yes
    ```
    If it still fails, your environment may be blocking Wazuh's servers. Try from a different network or proxy.
 
