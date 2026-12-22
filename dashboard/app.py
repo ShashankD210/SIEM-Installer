@@ -552,10 +552,18 @@ def api_health():
 
 if __name__ == "__main__":
     import sys
+
     port = 9800
     if len(sys.argv) > 1:
         try:
             port = int(sys.argv[1])
-        except ValueError:
-            pass
-    app.run(host="0.0.0.0", port=port, debug=True)
+        except ValueError as exc:
+            raise SystemExit("Port must be an integer between 1 and 65535.") from exc
+
+    if not 1 <= port <= 65535:
+        raise SystemExit("Port must be an integer between 1 and 65535.")
+
+    # The dashboard exposes sensitive host and SIEM telemetry. Keep it local by
+    # default; use a separately secured reverse proxy for remote access.
+    host = os.environ.get("SIEM_DASHBOARD_HOST", "127.0.0.1")
+    app.run(host=host, port=port, debug=False)
