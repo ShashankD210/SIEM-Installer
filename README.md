@@ -191,8 +191,8 @@ root-owned oneshot service that refreshes a group-readable Docker status snapsho
 The dashboard never receives Docker socket access, sudo rights, or access to
 Wazuh credential archives. Its log view reads a separate high-level INFO mirror;
 the full installer log is not readable by the dashboard because vendor output may
-contain generated credentials. Keep the dashboard's loopback-only bind. For remote access, use an authenticated HTTPS reverse
-proxy rather than exposing the Flask server.
+contain generated credentials. Keep the dashboard's loopback-only bind. For remote access, use an authenticated HTTPS
+reverse proxy rather than exposing the dashboard directly.
 
 ### Dashboard Tabs
 
@@ -272,7 +272,7 @@ is not supported until a dedicated migration and compatibility implementation
 is reviewed and host-tested. Do not point an existing 4.x host at a 5.x installer.
 
 
-The Wazuh installation assistant is downloaded and executed with root privileges.
+The Wazuh 4.14 installation assistant is downloaded and executed with root privileges.
 Before execution, this installer now requires an independently obtained SHA-512
 pin. Obtain the 128-character digest through a trusted, separate channel (for
 example, a verified vendor release artifact or an internally approved mirror),
@@ -347,9 +347,9 @@ and port details before sharing the output.
 5. Verify sensor interface visibility, time synchronization, log ingestion,
    alert generation, and retention after installation.
 6. Review upstream installer integrity and release provenance before each
-   privileged Wazuh installer update. The installer requires an independently sourced SHA-512 pin for the Wazuh
-   bootstrap script, and the Wazuh assistant verifies package signatures.
-   Keep the pin under change control; never calculate it from the downloaded file.
+   privileged Wazuh installer update. The installer requires an independently sourced SHA-512 pin for the Wazuh bootstrap
+   script, and the Wazuh assistant verifies package signatures. Keep the pin under
+   change control; never calculate it from the downloaded file.
 7. Run the CI workflow and this host-side verification script after changes.
    CI validates syntax and unit tests; it does not prove the complete SIEM stack
    works on a production host.
