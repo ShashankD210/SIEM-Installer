@@ -3,7 +3,8 @@
 set -euo pipefail
 [[ "$EUID" -eq 0 ]] || { echo "Run this helper as root." >&2; exit 1; }
 
-install -d -o root -g siem-dashboard -m 0750 /run/siem-dashboard
+mkdir -p /run/siem-dashboard
+chmod 0750 /run/siem-dashboard
 tmp="$(mktemp /run/siem-dashboard/.docker-status.XXXXXX)"
 trap 'rm -f "$tmp"' EXIT
 
@@ -15,7 +16,6 @@ else
   printf '%s\n' "$output" > "$tmp"
 fi
 
-chown root:siem-dashboard "$tmp"
 chmod 0640 "$tmp"
 mv -f "$tmp" /run/siem-dashboard/docker-status
 trap - EXIT
