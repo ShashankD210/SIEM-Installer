@@ -40,12 +40,16 @@ if [[ -d /etc/siem-installer ]]; then
   fi
 fi
 
-# Installer log contains operational output, not the credential archive.
+# Never expose the full installer log to the dashboard: vendor installer output
+# may contain generated credentials. Publish only the high-level INFO mirror.
 if [[ -d /var/log ]]; then
   setfacl -m "u:$SERVICE_USER:--x" /var/log
 fi
+touch /var/log/siem-dashboard.log
+chown root:"$SERVICE_GROUP" /var/log/siem-dashboard.log
+chmod 0640 /var/log/siem-dashboard.log
 if [[ -f /var/log/install-siem.log ]]; then
-  setfacl -m "u:$SERVICE_USER:r--" /var/log/install-siem.log
+  setfacl -x "u:$SERVICE_USER" /var/log/install-siem.log 2>/dev/null || true
 fi
 
 # Suricata log tree: existing logs and future files receive read-only ACLs.
