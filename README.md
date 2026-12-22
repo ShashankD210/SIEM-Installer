@@ -21,7 +21,7 @@ Open-source SIEM stack installer for Debian/Ubuntu. Deploys configurable combina
 pip install -r requirements.txt
 ```
 
-Required packages: `flask`, `psutil`, `waitress`
+Required packages: `flask`, `psutil`, `waitress`, `waitress`
 
 ## Quick Start
 
@@ -182,15 +182,7 @@ The service unit expects the dashboard application under `/opt/siem-dashboard`.
 Install the application files there before enabling the service:
 
 ```bash
-sudo install -d -m 0755 /opt/siem-dashboard/templates /opt/siem-dashboard/static
-sudo install -m 0644 dashboard/app.py /opt/siem-dashboard/app.py
-sudo install -m 0644 dashboard/templates/dashboard.html /opt/siem-dashboard/templates/dashboard.html
-sudo install -m 0644 dashboard/static/style.css /opt/siem-dashboard/static/style.css
-sudo install -m 0644 dashboard/siem-dashboard.service /etc/systemd/system/siem-dashboard.service
-sudo apt-get install -y acl
-sudo bash scripts/configure-dashboard-access.sh
-sudo systemctl daemon-reload
-sudo systemctl enable --now siem-dashboard
+sudo bash scripts/install-dashboard.sh
 ```
 
 The service runs as the dedicated `siem-dashboard` account, not root. The installer
@@ -234,7 +226,7 @@ proxy rather than exposing the Flask server.
 
 ### Dashboard Auto-Refresh
 
-The dashboard automatically refreshes every 5 seconds. Log endpoints read only a bounded tail of each file to avoid loading large SIEM logs into memory. You can also click the **🔄 Refresh Now** button in the header to force an immediate update. All API requests use cache-busting parameters to ensure fresh data after component installation.
+The dashboard automatically refreshes every 5 seconds. File-backed log endpoints read a bounded tail instead of loading entire SIEM logs into memory. Log endpoints read only a bounded tail of each file to avoid loading large SIEM logs into memory. You can also click the **🔄 Refresh Now** button in the header to force an immediate update. All API requests use cache-busting parameters to ensure fresh data after component installation.
 
 ### System Health
 
@@ -252,12 +244,9 @@ If the dashboard shows stale data or missing components:
 
 1. Click **🔄 Refresh Now**
 2. Verify `/etc/siem-installer/installed_components` exists and contains the component name
-3. For a systemd deployment, ensure the service account and ACLs are provisioned:
+3. For a systemd deployment, rerun the idempotent installer to provision the virtualenv, service account, ACLs, and Docker status timer:
    ```bash
-   sudo bash scripts/configure-dashboard-access.sh
-   sudo install -m 0644 dashboard/siem-dashboard.service /etc/systemd/system/siem-dashboard.service
-   sudo systemctl daemon-reload
-   sudo systemctl enable --now siem-dashboard
+   sudo bash scripts/install-dashboard.sh
    ```
 4. Check `journalctl -u siem-dashboard` and the browser console for endpoint errors. Do not run the dashboard as root to work around missing ACLs.
 
@@ -275,6 +264,7 @@ dashboard/
 
 ## Wazuh installer integrity
 
+This installer intentionally remains on the Wazuh 4.14 release line. Wazuh 5.0\nis a major architecture change with different manager paths and migration\nrequirements. The current dashboard and ACL helpers target Wazuh 4.x; Wazuh 5.x\nis not supported until a dedicated migration and compatibility implementation\nis reviewed and host-tested. Do not point an existing 4.x host at a 5.x installer.\n\n
 The Wazuh installation assistant is downloaded and executed with root privileges.
 Before execution, this installer now requires an independently obtained SHA-512
 pin. Obtain the 128-character digest through a trusted, separate channel (for
