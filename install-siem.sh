@@ -18,6 +18,8 @@ IFS=$'\n\t'
 # Constants
 # ---------------------------------------------------------------------------
 SCRIPT_VERSION="1.0.0"
+# Keep the supported 4.x line until Wazuh 5.x path/API migration is implemented.
+# Wazuh 5.0 is not an in-place upgrade and uses different manager paths.
 WAZUH_VERSION="4.14"
 WAZUH_INSTALL_URL="https://packages.wazuh.com/${WAZUH_VERSION}/wazuh-install.sh"
 LOG_FILE="/var/log/install-siem.log"
