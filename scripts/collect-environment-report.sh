@@ -71,7 +71,7 @@ if [[ -d /var/wazuh-manager && ! -d /var/ossec ]]; then
 fi
 
 section "Dashboard and SIEM access checks"
-for path in /etc/siem-installer/installed_components /var/log/install-siem.log \
+for path in /etc/siem-installer/installed_components /var/log/siem-dashboard.log \
   /var/ossec/logs/alerts/alerts.json /var/ossec/logs/ossec.log \
   /var/log/suricata/eve.json /var/log/suricata/fast.log \
   /run/siem-dashboard/docker-status; do
