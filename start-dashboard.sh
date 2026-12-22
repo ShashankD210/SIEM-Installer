@@ -10,7 +10,7 @@ if [[ ! -d "${DASHBOARD_DIR}" ]]; then
     exit 1
 fi
 
-echo "Starting SIEM Dashboard on http://0.0.0.0:${PORT}"
+echo "Starting SIEM Dashboard on http://127.0.0.1:${PORT}"
 echo "Press Ctrl+C to stop"
 echo ""
 
