@@ -75,5 +75,5 @@ if [[ -d /var/ossec/queue/agents ]]; then
 fi
 
 echo "[ OK ] Dedicated service account and read-only telemetry access configured."
-echo "[ OK ] Docker access is limited to a root-owned, fixed inventory wrapper."
+echo "[ OK ] Docker inventory is refreshed by an isolated root oneshot service."
 echo "[INFO] Wazuh credential archives remain inaccessible to the dashboard account."
