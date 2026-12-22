@@ -131,6 +131,7 @@ def get_wazuh_summary():
             "manager": manager,
             "agents_total": agent_count,
             "agents_enabled": enabled_agents,
+            "agents_count_note": "Approximate filesystem count; verify authoritative totals and connectivity in the Wazuh API.",
             "api_base": api_base,
             "credentials": credential_status,
         },
