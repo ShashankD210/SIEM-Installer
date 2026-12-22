@@ -57,10 +57,10 @@ def _is_service_active(name):
 
 
 def _docker_run(args):
-    # Docker socket access is root-equivalent. Delegate only a fixed, read-only
-    # inventory command through a root-owned sudo wrapper.
+    # Docker inventory is refreshed by a separate, sandboxed root oneshot
+    # service. The dashboard reads only its group-readable status snapshot.
     if args == ["ps", "-a", "--format", "{{.Names}}|{{.Status}}|{{.Ports}}"]:
-        return _run(["sudo", "-n", "/usr/local/libexec/siem-dashboard-docker-status"])
+        return _run(["cat", "/run/siem-dashboard/docker-status"])
     return _run(["docker"] + args)
 
 
@@ -237,6 +237,8 @@ def get_docker_status():
 
     result = _docker_run(["ps", "-a", "--format", "{{.Names}}|{{.Status}}|{{.Ports}}"])
     if result is None or result.returncode != 0:
+        return {"installed": True, "running": False, "containers": []}
+    if result.stdout.strip() == "__DOCKER_DAEMON_UNAVAILABLE__":
         return {"installed": True, "running": False, "containers": []}
 
     containers = []

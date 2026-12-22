@@ -187,17 +187,18 @@ sudo install -m 0644 dashboard/app.py /opt/siem-dashboard/app.py
 sudo install -m 0644 dashboard/templates/dashboard.html /opt/siem-dashboard/templates/dashboard.html
 sudo install -m 0644 dashboard/static/style.css /opt/siem-dashboard/static/style.css
 sudo install -m 0644 dashboard/siem-dashboard.service /etc/systemd/system/siem-dashboard.service
+sudo apt-get install -y acl
+sudo bash scripts/configure-dashboard-access.sh
 sudo systemctl daemon-reload
 sudo systemctl enable --now siem-dashboard
 ```
 
 The service runs as the dedicated `siem-dashboard` account, not root. The installer
-provisions read-only ACLs for the specific SIEM log files and a fixed, root-owned
-Docker inventory wrapper; it does not add the account to the `docker` group or
-grant access to Wazuh credential archives. For a manual dashboard deployment,
-run `sudo apt-get install -y acl sudo
-sudo bash scripts/configure-dashboard-access.sh` before enabling the service.
-Keep its loopback-only bind. For remote access, use an authenticated HTTPS reverse
+provisions read-only ACLs for selected SIEM logs and a separate, sandboxed
+root-owned oneshot service that refreshes a group-readable Docker status snapshot.
+The dashboard never receives Docker socket access, sudo rights, or access to
+Wazuh credential archives. The access helper also installs and enables the isolated Docker status service
+and timer. Keep the dashboard's loopback-only bind. For remote access, use an authenticated HTTPS reverse
 proxy rather than exposing the Flask server.
 
 ### Dashboard Tabs
@@ -310,8 +311,8 @@ them against the host's intended deployment topology.
 - Suricata alerts are read only from `/var/log/suricata/eve.json` and filtered
   to EVE records whose `event_type` is `alert`; flow and other telemetry records
   are not counted as alerts.
-- Docker inventory uses a fixed root-owned wrapper that returns only container
-  names, states, and published ports. The dashboard distinguishes running state
+- Docker inventory is refreshed by a separate sandboxed root oneshot service;
+  the dashboard reads only a group-readable snapshot of names, states, and ports. The dashboard distinguishes running state
   from Docker healthchecks and reports unhealthy containers as degraded.
 - Docker installation detection is independent of whether TheHive/Cortex is
   selected in the installer state file.
@@ -447,7 +448,7 @@ sudo tail -n 30 /var/log/install-siem.log
 
 1. If you see `403 Forbidden` from `packages.wazuh.com`, the installer now continues anyway and attempts the direct download. Re-run:
    ```bash
-   sudo ./install-siem.sh --yes
+   sudo env WAZUH_INSTALLER_SHA512='<128-character trusted SHA-512 digest>' ./install-siem.sh --yes
    ```
    If it still fails, your environment may be blocking Wazuh's servers. Try from a different network or proxy.
 

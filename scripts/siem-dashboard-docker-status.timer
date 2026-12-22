@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh SIEM dashboard Docker inventory periodically
+
+[Timer]
+OnBootSec=10s
+OnUnitActiveSec=15s
+AccuracySec=2s
+Unit=siem-dashboard-docker-status.service
+
+[Install]
+WantedBy=timers.target
