@@ -378,8 +378,9 @@ def get_health():
         "errors": [],
     }
 
+    component_status = {}
     try:
-        get_component_status()
+        component_status = get_component_status()
     except Exception as e:
         health["endpoints"]["/api/status"] = "error"
         health["errors"].append(f"/api/status: {e}")
@@ -460,26 +461,25 @@ def get_health():
     if health["errors"]:
         health["status"] = "degraded"
 
-    health["components"]["wazuh"] = {
-        "installed": "wazuh" in components,
-        "check": "/api/wazuh/status",
+    component_checks = {
+        "wazuh": ("/api/wazuh/status", "wazuh" in components),
+        "suricata": ("/api/suricata/stats", "suricata" in components),
+        "thehive": ("/api/thehive/status", "case-mgmt" in components),
+        "cortex": ("/api/cortex/status", "case-mgmt" in components),
+        "docker": ("/api/docker/status", bool(component_status.get("docker", {}).get("installed"))),
     }
-    health["components"]["suricata"] = {
-        "installed": "suricata" in components,
-        "check": "/api/suricata/stats",
-    }
-    health["components"]["thehive"] = {
-        "installed": "case-mgmt" in components,
-        "check": "/api/thehive/status",
-    }
-    health["components"]["cortex"] = {
-        "installed": "case-mgmt" in components,
-        "check": "/api/cortex/status",
-    }
-    health["components"]["docker"] = {
-        "installed": _docker_run(["--version"]) is not None,
-        "check": "/api/docker/status",
-    }
+    for name, (check, installed) in component_checks.items():
+        running = bool(component_status.get(name, {}).get("running")) if installed else False
+        state = "not_installed" if not installed else ("running" if running else "stopped")
+        health["components"][name] = {
+            "installed": installed,
+            "running": running if installed else None,
+            "state": state,
+            "check": check,
+        }
+        if installed and not running:
+            health["status"] = "degraded"
+            health["errors"].append(f"{name} is installed but not running")
 
     return health
 
