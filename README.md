@@ -270,6 +270,54 @@ dashboard/
 └── siem-dashboard.service   # systemd unit for auto-start
 ```
 
+## Post-deployment verification
+
+After installation, run the read-only verification helper as root:
+
+```bash
+sudo bash scripts/verify-deployment.sh
+```
+
+It checks the dashboard service and loopback health endpoint, Docker daemon
+availability, published container ports, and whether the dashboard is bound to
+a wildcard interface. Warnings are not proof of compromise or failure; investigate
+them against the host's intended deployment topology.
+
+### Monitoring accuracy and exposure
+
+- Wazuh alerts are read only from `/var/ossec/logs/alerts/alerts.json`.
+- Suricata alerts are read only from `/var/log/suricata/eve.json` and filtered
+  to EVE records whose `event_type` is `alert`; flow and other telemetry records
+  are not counted as alerts.
+- Docker container health is reported separately from the container's running
+  state. A running container is not necessarily a healthy application.
+- The Wazuh agent count shown by the dashboard is a filesystem-based estimate,
+  not an authoritative Wazuh API inventory. Confirm agent totals and connectivity
+  in the Wazuh UI/API before using them for operational decisions.
+- The dashboard remains loopback-only by default and API responses disable
+  caching. For remote operator access, place it behind an authenticated HTTPS
+  reverse proxy and restrict access at the network/firewall layer. Do not publish
+  Flask directly to the internet.
+
+### Production deployment checklist
+
+1. Use a dedicated, patched Debian/Ubuntu host or VM; do not deploy the SIEM
+   control plane on GitHub Pages or a static hosting platform.
+2. Restrict inbound ports to management networks; keep TheHive/Cortex and the
+   dashboard on loopback unless a hardened proxy is deliberately configured.
+3. Configure TLS and strong authentication for every remotely reachable UI.
+4. Back up Wazuh data, TheHive/Cortex volumes, installer state, and credentials;
+   test restoration before upgrades.
+5. Verify sensor interface visibility, time synchronization, log ingestion,
+   alert generation, and retention after installation.
+6. Review upstream installer integrity and release provenance before each
+   privileged Wazuh installer update. The installer currently downloads the
+   vendor script over HTTPS but does not pin a checksum or verify a detached
+   signature; treat that as a remaining supply-chain hardening task.
+7. Run the CI workflow and this host-side verification script after changes.
+   CI validates syntax and unit tests; it does not prove the complete SIEM stack
+   works on a production host.
+
 ## Manual Service Commands
 
 ### Wazuh
