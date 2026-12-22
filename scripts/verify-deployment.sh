@@ -86,7 +86,7 @@ if command -v ss >/dev/null 2>&1; then
   fi
   pass "Dashboard is not listening on a wildcard interface"
 else
-  printf '[WARN] ss is unavailable; dashboard bind address was not verified\\n'
+  printf '[WARN] ss is unavailable; dashboard bind address was not verified\n'
 fi
 
 printf '\nChecks completed. Review warnings and verify firewall rules, TLS, backups, and SIEM event ingestion separately.\n'
