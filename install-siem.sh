@@ -198,10 +198,10 @@ detect_interface() {
 }
 
 record_state() {
-  mkdir -p "$STATE_DIR"
-  chmod 0755 "$STATE_DIR"
-  echo "$1" >> "${STATE_DIR}/installed_components"
-  chmod 0664 "${STATE_DIR}/installed_components"
+  install -d -m 0700 "$STATE_DIR"
+  touch "${STATE_DIR}/installed_components"
+  chmod 0600 "${STATE_DIR}/installed_components"
+  grep -qxF "$1" "${STATE_DIR}/installed_components" || echo "$1" >> "${STATE_DIR}/installed_components"
 }
 
 # ---------------------------------------------------------------------------
@@ -248,7 +248,7 @@ purge_existing_wazuh() {
   systemctl stop wazuh-dashboard wazuh-indexer wazuh-manager 2>/dev/null || true
   apt-get purge -y wazuh-* filebeat 2>/dev/null || true
   apt-get autoremove -y 2>/dev/null || true
-  rm -rf /var/ossec /etc/wazuh-indexer /etc/wazuh-dashboard /etc/siem-installer
+  rm -rf /var/ossec /etc/wazuh-indexer /etc/wazuh-dashboard
   ok "Previous Wazuh installation cleaned up."
 }
 
@@ -284,7 +284,7 @@ install_wazuh() {
     err "Wazuh installation failed (exit code: ${wazuh_exit})."
     local wazuh_install_log="/var/log/wazuh-install.log"
     if [[ -f "$wazuh_install_log" ]]; then
-      chmod 0664 "$wazuh_install_log" 2>/dev/null || true
+      chmod 0600 "$wazuh_install_log" 2>/dev/null || true
       err "Wazuh detailed log: ${wazuh_install_log}"
       err "Last 60 lines of Wazuh log:"
       tail -n 60 "$wazuh_install_log" >&2 || true
@@ -297,8 +297,9 @@ install_wazuh() {
   fi
 
   if [[ -f wazuh-install-files.tar ]]; then
-    mkdir -p "${STATE_DIR}/wazuh-credentials"
+    install -d -m 0700 "${STATE_DIR}/wazuh-credentials"
     mv wazuh-install-files.tar "${STATE_DIR}/wazuh-credentials/"
+    chmod 0600 "${STATE_DIR}/wazuh-credentials/wazuh-install-files.tar"
     ok "Credentials archived to ${STATE_DIR}/wazuh-credentials/wazuh-install-files.tar"
     log "Extract admin password with:"
     log "  tar -O -xvf ${STATE_DIR}/wazuh-credentials/wazuh-install-files.tar wazuh-install-files/wazuh-passwords.txt"
@@ -432,7 +433,7 @@ services:
     depends_on:
       - elasticsearch
     ports:
-      - "9001:9001"
+      - "127.0.0.1:9001:9001"
     environment:
       - job_directory=/tmp/cortex-jobs
     volumes:
@@ -446,7 +447,7 @@ services:
       - elasticsearch
       - cortex
     ports:
-      - "9000:9000"
+      - "127.0.0.1:9000:9000"
     command:
       - --cql-hostnames
       - cassandra
@@ -548,7 +549,7 @@ print_summary() {
 main() {
   mkdir -p "$(dirname "$LOG_FILE")"
   touch "$LOG_FILE" 2>/dev/null || die "Cannot write to ${LOG_FILE}. Run as root."
-  chmod 0664 "$LOG_FILE"
+  chmod 0600 "$LOG_FILE"
   log "install-siem.sh v${SCRIPT_VERSION} starting. Args: $*"
 
   parse_args "$@"
