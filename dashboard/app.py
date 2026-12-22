@@ -57,6 +57,10 @@ def _is_service_active(name):
 
 
 def _docker_run(args):
+    # Docker socket access is root-equivalent. Delegate only a fixed, read-only
+    # inventory command through a root-owned sudo wrapper.
+    if args == ["ps", "-a", "--format", "{{.Names}}|{{.Status}}|{{.Ports}}"]:
+        return _run(["sudo", "-n", "/usr/local/libexec/siem-dashboard-docker-status"])
     return _run(["docker"] + args)
 
 
@@ -75,18 +79,6 @@ def _read_file_safe(path, lines=100):
 # ---------------------------------------------------------------------------
 # Wazuh monitoring
 # ---------------------------------------------------------------------------
-def _get_wazuh_credentials():
-    tar_path = Path(STATE_DIR) / "wazuh-credentials" / "wazuh-install-files.tar"
-    if not tar_path.exists():
-        return None
-    r = _run(["tar", "-O", "-xvf", str(tar_path), "wazuh-install-files/wazuh-passwords.txt"])
-    if r and r.returncode == 0:
-        m = re.search(r"admin\s*[:=]\s*(\S+)", r.stdout)
-        if m:
-            return m.group(1)
-    return None
-
-
 def _get_wazuh_api_base():
     if _is_service_active("wazuh-dashboard") is True:
         return "https://localhost:9200"
@@ -119,7 +111,7 @@ def get_wazuh_summary():
             pass
 
     api_base = _get_wazuh_api_base()
-    credential_status = "found" if _get_wazuh_credentials() else "not found (manual login required)"
+    credential_status = "operator-only; dashboard does not read credential archives"
 
     return {
         "installed": installed,
@@ -243,7 +235,7 @@ def get_docker_status():
     if version is None or version.returncode != 0:
         return {"installed": False, "running": False, "containers": []}
 
-    result = _docker_run(["ps", "--format", "{{.Names}}|{{.Status}}|{{.Ports}}"])
+    result = _docker_run(["ps", "-a", "--format", "{{.Names}}|{{.Status}}|{{.Ports}}"])
     if result is None or result.returncode != 0:
         return {"installed": True, "running": False, "containers": []}
 
@@ -254,14 +246,18 @@ def get_docker_status():
         name, status, ports = (line + "||").split("|", 2)
         status = status.strip()
         lowered = status.lower()
+        is_running = lowered.startswith("up ")
         health = "unhealthy" if "(unhealthy)" in lowered else (
             "healthy" if "(healthy)" in lowered else (
-                "starting" if "(health: starting)" in lowered else "not-configured"
+                "starting" if "(health: starting)" in lowered else (
+                    "not-configured" if is_running else "not-running"
+                )
             )
         )
         containers.append({
             "name": name.strip(),
             "status": status,
+            "running": is_running,
             "health": health,
             "ports": ports.strip(),
         })
@@ -275,7 +271,7 @@ def get_thehive_status():
         return {"installed": False, "running": False, "url": "http://localhost:9000", "port": "9000"}
     container = next((c for c in docker.get("containers", []) if c["name"] == "thehive"), None)
     if container:
-        return {"installed": True, "running": True, "url": "http://localhost:9000", "port": "9000", "status": container["status"]}
+        return {"installed": True, "running": container["running"], "health": container["health"], "url": "http://localhost:9000", "port": "9000", "status": container["status"]}
     return {"installed": True, "running": False, "url": "http://localhost:9000", "port": "9000", "status": "not running"}
 
 
@@ -285,7 +281,7 @@ def get_cortex_status():
         return {"installed": False, "running": False, "url": "http://localhost:9001", "port": "9001"}
     container = next((c for c in docker.get("containers", []) if c["name"] == "cortex"), None)
     if container:
-        return {"installed": True, "running": True, "url": "http://localhost:9001", "port": "9001", "status": container["status"]}
+        return {"installed": True, "running": container["running"], "health": container["health"], "url": "http://localhost:9001", "port": "9001", "status": container["status"]}
     return {"installed": True, "running": False, "url": "http://localhost:9001", "port": "9001", "status": "not running"}
 
 
@@ -298,10 +294,16 @@ def get_component_status():
         "suricata": {"installed": False, "running": False, "url": None},
         "thehive": {"installed": False, "running": False, "url": "http://localhost:9000"},
         "cortex": {"installed": False, "running": False, "url": "http://localhost:9001"},
-        "docker": {"installed": False, "running": False},
+        "docker": {"installed": False, "running": False, "containers": []},
     }
 
     components = _installed_components()
+    docker = get_docker_status()
+    status["docker"] = {
+        "installed": docker.get("installed", False),
+        "running": docker.get("running", False),
+        "containers": docker.get("containers", []),
+    }
 
     if "wazuh" in components:
         status["wazuh"]["installed"] = True
@@ -315,11 +317,13 @@ def get_component_status():
     if "case-mgmt" in components:
         status["thehive"]["installed"] = True
         status["cortex"]["installed"] = True
-        docker = get_docker_status()
-        status["thehive"]["running"] = docker["running"] and any(c["name"] == "thehive" for c in docker.get("containers", []))
-        status["cortex"]["running"] = docker["running"] and any(c["name"] == "cortex" for c in docker.get("containers", []))
-        status["docker"]["installed"] = docker.get("installed", False)
-        status["docker"]["running"] = docker.get("running", False)
+        containers = docker.get("containers", [])
+        thehive = next((c for c in containers if c["name"] == "thehive"), None)
+        cortex = next((c for c in containers if c["name"] == "cortex"), None)
+        status["thehive"]["running"] = bool(thehive and thehive.get("running"))
+        status["cortex"]["running"] = bool(cortex and cortex.get("running"))
+        status["thehive"]["health"] = thehive.get("health") if thehive else "not-running"
+        status["cortex"]["health"] = cortex.get("health") if cortex else "not-running"
 
     return status
 
@@ -481,6 +485,11 @@ def get_health():
             health["status"] = "degraded"
             health["errors"].append(f"{name} is installed but not running")
 
+    # A running container can still have a failed application healthcheck.
+    for container in component_status.get("docker", {}).get("containers", []):
+        if container.get("health") == "unhealthy":
+            health["status"] = "degraded"
+            health["errors"].append(f"Docker container {container.get('name', 'unknown')} is unhealthy")
     return health
 
 
