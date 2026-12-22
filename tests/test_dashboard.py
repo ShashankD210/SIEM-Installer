@@ -31,7 +31,7 @@ class DockerStatusTests(unittest.TestCase):
             )
 
     def test_parses_running_containers(self):
-        output = "thehive|Up 2 minutes (healthy)|127.0.0.1:9000->9000/tcp\\n"
+        output = "thehive|Up 2 minutes (healthy)|127.0.0.1:9000->9000/tcp\n"
         with patch.object(
             dashboard,
             "_docker_run",
@@ -46,7 +46,7 @@ class DockerStatusTests(unittest.TestCase):
         self.assertEqual(status["containers"][0]["health"], "healthy")
 
     def test_reports_unhealthy_container_separately_from_running(self):
-        output = "thehive|Up 2 minutes (unhealthy)|127.0.0.1:9000->9000/tcp\\n"
+        output = "thehive|Up 2 minutes (unhealthy)|127.0.0.1:9000->9000/tcp\n"
         with patch.object(
             dashboard,
             "_docker_run",
@@ -58,7 +58,7 @@ class DockerStatusTests(unittest.TestCase):
         self.assertEqual(status["containers"][0]["health"], "unhealthy")
 
     def test_reports_stopped_container_from_all_containers_inventory(self):
-        output = "cortex|Exited (1) 2 minutes ago||\\n"
+        output = "cortex|Exited (1) 2 minutes ago||\n"
         with patch.object(
             dashboard,
             "_docker_run",
