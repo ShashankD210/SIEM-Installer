@@ -570,7 +570,7 @@ main() {
   [[ "$DO_CASE_MGMT" -eq 1 ]] && install_case_mgmt
 
   step "Configuring least-privilege dashboard access"
-  apt-get install -y acl sudo | tee -a "$LOG_FILE"
+  apt-get install -y acl | tee -a "$LOG_FILE"
   bash "$(dirname "$0")/scripts/configure-dashboard-access.sh"
 
   print_summary
