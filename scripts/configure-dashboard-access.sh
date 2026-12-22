@@ -4,7 +4,7 @@ set -euo pipefail
 
 [[ "$EUID" -eq 0 ]] || { echo "Run this helper as root." >&2; exit 1; }
 command -v setfacl >/dev/null 2>&1 || { echo "Install the acl package first." >&2; exit 1; }
-command -v sudo >/dev/null 2>&1 || { echo "Install sudo before configuring Docker inventory delegation." >&2; exit 1; }
+command -v systemctl >/dev/null 2>&1 || { echo "systemctl is required to install the Docker status timer." >&2; exit 1; }
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SERVICE_USER="siem-dashboard"
@@ -20,14 +20,16 @@ else
 fi
 
 install -d -o root -g root -m 0755 /usr/local/libexec
-install -o root -g root -m 0755 "$SCRIPT_DIR/siem-dashboard-docker-status" /usr/local/libexec/siem-dashboard-docker-status
+install -o root -g root -m 0755 "$SCRIPT_DIR/siem-dashboard-docker-status" /usr/local/libexec/siem-dashboard-docker-status-refresh
+install -o root -g root -m 0644 "$SCRIPT_DIR/siem-dashboard-docker-status.service" /etc/systemd/system/siem-dashboard-docker-status.service
+install -o root -g root -m 0644 "$SCRIPT_DIR/siem-dashboard-docker-status.timer" /etc/systemd/system/siem-dashboard-docker-status.timer
 
-sudoers_tmp="$(mktemp)"
-trap 'rm -f "$sudoers_tmp"' EXIT
-printf '%s\n' "$SERVICE_USER ALL=(root) NOPASSWD: /usr/local/libexec/siem-dashboard-docker-status \"\"" > "$sudoers_tmp"
-chmod 0440 "$sudoers_tmp"
-visudo -cf "$sudoers_tmp" >/dev/null
-install -o root -g root -m 0440 "$sudoers_tmp" /etc/sudoers.d/siem-dashboard
+# Remove the previous sudo delegation, if this host was provisioned by an
+# earlier revision. The dashboard itself never receives Docker socket access.
+rm -f /etc/sudoers.d/siem-dashboard /usr/local/libexec/siem-dashboard-docker-status
+systemctl daemon-reload
+systemctl enable --now siem-dashboard-docker-status.service
+systemctl enable --now siem-dashboard-docker-status.timer
 
 # The state directory is mode 0700 because it also contains credentials.
 # Give the service traversal only, and read access to the component marker.
@@ -73,5 +75,5 @@ if [[ -d /var/ossec/queue/agents ]]; then
 fi
 
 echo "[ OK ] Dedicated service account and read-only telemetry access configured."
-echo "[ OK ] Docker access is limited to a root-owned, fixed inventory wrapper."
+echo "[ OK ] Docker inventory is refreshed by an isolated root oneshot service."
 echo "[INFO] Wazuh credential archives remain inaccessible to the dashboard account."
