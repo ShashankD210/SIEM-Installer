@@ -137,47 +137,58 @@ def get_wazuh_summary():
     }
 
 
-def get_wazuh_alerts(limit=50):
-    alerts = []
-    candidates = [
-        Path("/var/ossec/logs/alerts/alerts.json"),
-        Path("/var/log/suricata/eve.json"),
-    ]
-    for path in candidates:
-        if not path.exists():
+def _tail_json_lines(path, limit):
+    """Read only the requested tail of a JSON-lines log without mixing sources."""
+    try:
+        lines = Path(path).read_text(errors="replace").splitlines()[-limit:]
+    except (OSError, ValueError):
+        return []
+    records = []
+    for line in lines:
+        if not line.strip():
             continue
         try:
-            lines = path.read_text(errors="replace").splitlines()
-            for line in lines[-limit:]:
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    obj = json.loads(line)
-                except json.JSONDecodeError:
-                    alerts.append({"source": path.name, "raw": line[:200]})
-                    continue
-                event = {"source": path.name, "timestamp": obj.get("timestamp", ""), "rule": None, "level": None, "description": None, "src_ip": None, "dst_ip": None}
-                if path.name == "eve.json":
-                    event_type = obj.get("event_type") or obj.get("event")
-                    event["rule"] = event_type
-                    event["level"] = obj.get("severity")
-                    event["description"] = obj.get("alert", {}).get("signature", event_type)
-                    src = obj.get("src_ip")
-                    dst = obj.get("dest_ip") or obj.get("dst_ip")
-                    event["src_ip"] = src
-                    event["dst_ip"] = dst
-                else:
-                    event["rule"] = obj.get("rule", {}).get("id") or obj.get("rule_id")
-                    event["level"] = obj.get("rule", {}).get("level")
-                    event["description"] = obj.get("rule", {}).get("mail", {}).get("subject") or obj.get("decoder", {}).get("name")
-                    event["src_ip"] = obj.get("srcip")
-                    event["dst_ip"] = obj.get("dstip")
-                alerts.append(event)
-            if alerts:
-                break
-        except Exception:
+            records.append(json.loads(line))
+        except json.JSONDecodeError:
             continue
+    return records
+
+
+def get_wazuh_alerts(limit=50):
+    """Return Wazuh alerts only; Suricata events have their own endpoint."""
+    path = Path("/var/ossec/logs/alerts/alerts.json")
+    alerts = []
+    for obj in _tail_json_lines(path, limit):
+        rule = obj.get("rule") or {}
+        alerts.append({
+            "source": "alerts.json",
+            "timestamp": obj.get("timestamp", ""),
+            "rule": rule.get("id") or obj.get("rule_id"),
+            "level": rule.get("level"),
+            "description": rule.get("description") or rule.get("mail", {}).get("subject") or obj.get("decoder", {}).get("name"),
+            "src_ip": obj.get("srcip"),
+            "dst_ip": obj.get("dstip"),
+        })
+    return alerts[-limit:]
+
+
+def get_suricata_alerts(limit=50):
+    """Return Suricata EVE alert events only, not every EVE event type."""
+    path = Path("/var/log/suricata/eve.json")
+    alerts = []
+    for obj in _tail_json_lines(path, limit * 5):
+        if obj.get("event_type") != "alert":
+            continue
+        alert = obj.get("alert") or {}
+        alerts.append({
+            "source": "eve.json",
+            "timestamp": obj.get("timestamp", ""),
+            "rule": alert.get("signature_id"),
+            "level": alert.get("severity", obj.get("severity")),
+            "description": alert.get("signature", "Suricata alert"),
+            "src_ip": obj.get("src_ip"),
+            "dst_ip": obj.get("dest_ip") or obj.get("dst_ip"),
+        })
     return alerts[-limit:]
 
 
@@ -223,12 +234,6 @@ def get_suricata_stats_json():
     return stats
 
 
-def get_suricata_alerts(limit=50):
-    if not Path("/var/log/suricata/eve.json").exists():
-        return []
-    return get_wazuh_alerts(limit)
-
-
 # ---------------------------------------------------------------------------
 # Docker / Case management / TheHive / Cortex
 # ---------------------------------------------------------------------------
@@ -246,7 +251,19 @@ def get_docker_status():
         if not line.strip():
             continue
         name, status, ports = (line + "||").split("|", 2)
-        containers.append({"name": name.strip(), "status": status.strip(), "ports": ports.strip()})
+        status = status.strip()
+        lowered = status.lower()
+        health = "unhealthy" if "(unhealthy)" in lowered else (
+            "healthy" if "(healthy)" in lowered else (
+                "starting" if "(health: starting)" in lowered else "not-configured"
+            )
+        )
+        containers.append({
+            "name": name.strip(),
+            "status": status,
+            "health": health,
+            "ports": ports.strip(),
+        })
 
     return {"installed": True, "running": True, "containers": containers}
 
@@ -548,7 +565,25 @@ def api_security_events():
 
 @app.route("/api/health")
 def api_health():
-    return jsonify(get_health())
+    response = jsonify(get_health())
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.after_request
+def add_security_headers(response):
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    if request_path_is_api(response):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+def request_path_is_api(response):
+    # Keep API responses, including sensitive telemetry, out of shared caches.
+    from flask import request
+    return request.path.startswith("/api/")
 
 
 if __name__ == "__main__":
