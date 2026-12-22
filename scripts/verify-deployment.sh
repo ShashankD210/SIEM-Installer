@@ -81,7 +81,7 @@ else
 fi
 
 if command -v ss >/dev/null 2>&1; then
-  if ss -ltn 2>/dev/null | grep -E 'LISTEN.+0\\.0\\.0\\.0:9800|LISTEN.+\\[::\\]:9800'; then
+  if ss -ltn 2>/dev/null | grep -E 'LISTEN.+0\.0\.0\.0:9800|LISTEN.+\[::\]:9800'; then
     fail "Dashboard is listening on a public interface; expected loopback-only binding"
   fi
   pass "Dashboard is not listening on a wildcard interface"
