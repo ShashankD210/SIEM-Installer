@@ -17,7 +17,7 @@ app = Flask(__name__)
 
 STATE_DIR = "/etc/siem-installer"
 CASE_MGMT_DIR = "/opt/case-management"
-LOG_FILE = "/var/log/install-siem.log"
+LOG_FILE = "/var/log/siem-dashboard.log"
 
 
 @app.route("/")
