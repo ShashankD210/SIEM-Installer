@@ -5,6 +5,7 @@ SIEM Dashboard - Unified monitoring for Wazuh, Suricata, TheHive, and Cortex
 
 import os
 import json
+from collections import deque
 import re
 import subprocess
 import psutil
@@ -64,16 +65,20 @@ def _docker_run(args):
     return _run(["docker"] + args)
 
 
-def _read_file_safe(path, lines=100):
-    p = Path(path)
-    if not p.exists():
-        return []
+def _tail_lines(path, lines):
+    """Read a bounded number of trailing lines without loading a whole SIEM log."""
     try:
-        text = p.read_text(errors="replace")
-        all_lines = text.splitlines()
-        return all_lines[-lines:] if len(all_lines) > lines else all_lines
-    except Exception:
+        limit = max(0, int(lines))
+        if limit == 0:
+            return []
+        with Path(path).open("r", encoding="utf-8", errors="replace") as stream:
+            return [line.rstrip("\\r\\n") for line in deque(stream, maxlen=limit)]
+    except (OSError, ValueError, TypeError):
         return []
+
+
+def _read_file_safe(path, lines=100):
+    return _tail_lines(path, lines)
 
 
 # ---------------------------------------------------------------------------
@@ -96,7 +101,7 @@ def get_wazuh_summary():
     dashboard = _is_service_active("wazuh-dashboard")
     indexer = _is_service_active("wazuh-indexer")
     manager = _is_service_active("wazuh-manager")
-    running = dashboard is True or manager is True
+    running = dashboard is True and indexer is True and manager is True
 
     agent_count = 0
     enabled_agents = 0
@@ -132,12 +137,8 @@ def get_wazuh_summary():
 
 def _tail_json_lines(path, limit):
     """Read only the requested tail of a JSON-lines log without mixing sources."""
-    try:
-        lines = Path(path).read_text(errors="replace").splitlines()[-limit:]
-    except (OSError, ValueError):
-        return []
     records = []
-    for line in lines:
+    for line in _tail_lines(path, limit):
         if not line.strip():
             continue
         try:
@@ -193,7 +194,7 @@ def get_suricata_stats():
     if not stats_path.exists():
         return None
     try:
-        lines = stats_path.read_text(errors="replace").splitlines()
+        lines = _tail_lines(stats_path, 200)
         for line in reversed(lines[-200:]):
             if line.startswith("|-") or not line.strip():
                 continue
@@ -215,7 +216,7 @@ def get_suricata_stats_json():
     if not stats_path.exists():
         return stats
     try:
-        text = stats_path.read_text(errors="replace")
+        text = "\\n".join(_tail_lines(stats_path, 200))
         for key in ["uptime", "pcap_cnt", "pkts", "drop", "overrun", "errors"]:
             m = re.search(rf"{re.escape(key)}\s*[:=]\s*(\S+)", text, re.IGNORECASE)
             if m:
@@ -614,4 +615,4 @@ if __name__ == "__main__":
     # The dashboard exposes sensitive host and SIEM telemetry. Keep it local by
     # default; use a separately secured reverse proxy for remote access.
     host = os.environ.get("SIEM_DASHBOARD_HOST", "127.0.0.1")
-    app.run(host=host, port=port, debug=False)
+    from waitress import serve\n    serve(app, host=host, port=port, threads=8)
