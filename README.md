@@ -21,7 +21,7 @@ Open-source SIEM stack installer for Debian/Ubuntu. Deploys configurable combina
 pip install -r requirements.txt
 ```
 
-Required packages: `flask`, `psutil`
+Required packages: `flask`, `psutil`, `waitress`
 
 ## Quick Start
 
@@ -158,13 +158,13 @@ sudo rm -rf /etc/siem-installer /opt/case-management /var/ossec /etc/wazuh-index
 
 ## Web GUI Dashboard
 
-A Flask-based web dashboard monitors the SIEM stack in real-time.
+A Flask-based web dashboard served by Waitress monitors the SIEM stack in real time.
 
 ```bash
 ./start-dashboard.sh
 ```
 
-Open http://127.0.0.1:9800 in your browser. The dashboard binds to loopback by default because its APIs expose host metrics and security logs. If remote access is required, use an authenticated HTTPS reverse proxy; do not expose the Flask development server directly. If Wazuh Dashboard is also running on port 9200, the SIEM Dashboard uses port 9800 to avoid conflicts.
+Open http://127.0.0.1:9800 in your browser. The dashboard binds to loopback by default because its APIs expose host metrics and security logs. If remote access is required, use an authenticated HTTPS reverse proxy; do not expose the application server directly. If Wazuh Dashboard is also running on port 9200, the SIEM Dashboard uses port 9800 to avoid conflicts.
 
 ```bash
 ./start-dashboard.sh 9090
@@ -234,7 +234,7 @@ proxy rather than exposing the Flask server.
 
 ### Dashboard Auto-Refresh
 
-The dashboard automatically refreshes every 5 seconds. You can also click the **🔄 Refresh Now** button in the header to force an immediate update. All API requests use cache-busting parameters to ensure fresh data after component installation.
+The dashboard automatically refreshes every 5 seconds. Log endpoints read only a bounded tail of each file to avoid loading large SIEM logs into memory. You can also click the **🔄 Refresh Now** button in the header to force an immediate update. All API requests use cache-busting parameters to ensure fresh data after component installation.
 
 ### System Health
 
