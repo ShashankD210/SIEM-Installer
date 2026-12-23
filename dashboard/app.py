@@ -5,7 +5,6 @@ SIEM Dashboard - Unified monitoring for Wazuh, Suricata, TheHive, and Cortex
 
 import os
 import json
-from collections import deque
 import re
 import subprocess
 import psutil
@@ -40,7 +39,7 @@ def _installed_components():
 # ---------------------------------------------------------------------------
 def _run(cmd, **kwargs):
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=10, **kwargs)
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=5, **kwargs)
         return result
     except Exception:
         return None
@@ -66,17 +65,26 @@ def _docker_run(args):
 
 
 def _tail_lines(path, lines):
-    """Read a bounded number of trailing lines without loading a whole SIEM log."""
+    """Read a bounded tail from disk without scanning the complete log file."""
     try:
-        limit = max(0, int(lines))
+        limit = min(1000, max(0, int(lines)))
         if limit == 0:
             return []
-        with Path(path).open("r", encoding="utf-8", errors="replace") as stream:
-            return [line.rstrip("\r\n") for line in deque(stream, maxlen=limit)]
+        with Path(path).open("rb") as stream:
+            stream.seek(0, os.SEEK_END)
+            position = stream.tell()
+            data = b""
+            newline_count = 0
+            max_bytes = 1024 * 1024
+            while position > 0 and newline_count <= limit and len(data) < max_bytes:
+                chunk_size = min(8192, position, max_bytes - len(data))
+                position -= chunk_size
+                stream.seek(position)
+                data = stream.read(chunk_size) + data
+                newline_count = data.count(b"\\n")
+            return data.decode("utf-8", errors="replace").splitlines()[-limit:]
     except (OSError, ValueError, TypeError):
         return []
-
-
 def _read_file_safe(path, lines=100):
     return _tail_lines(path, lines)
 
