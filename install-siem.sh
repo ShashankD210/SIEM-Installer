@@ -383,6 +383,10 @@ EOF
 install_case_mgmt() {
   step "Installing TheHive + Cortex (Docker Compose) for case management"
 
+  if [[ -f "${CASE_MGMT_DIR}/docker-compose.yml" ]]; then
+    die "An existing case-management Compose project was found at ${CASE_MGMT_DIR}. Refusing to overwrite or implicitly migrate persistent TheHive data. Back up the database, index, and files, then follow the documented version-upgrade procedure."
+  fi
+
   if ! command -v docker &>/dev/null; then
     log "Docker not found, installing..."
     apt-get update -y | tee -a "$LOG_FILE"
@@ -440,7 +444,7 @@ services:
       - es-data:/usr/share/elasticsearch/data
 
   cortex:
-    image: thehiveproject/cortex:3.1.7
+    image: thehiveproject/cortex:3.1.8
     restart: unless-stopped
     depends_on:
       elasticsearch:
@@ -460,7 +464,7 @@ services:
       - cortex-data:/data
 
   thehive:
-    image: strangebee/thehive:5.2
+    image: strangebee/thehive:5.8.4
     restart: unless-stopped
     depends_on:
       cassandra:
