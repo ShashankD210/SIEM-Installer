@@ -22,7 +22,7 @@ abort "Cortex must wait for Elasticsearch health" unless services.fetch("cortex"
 thehive_check = services.fetch("thehive").fetch("healthcheck").fetch("test").join(" ")
 abort "TheHive check must use its unauthenticated public readiness endpoint" unless thehive_check.include?("/api/v1/status/public")
 cortex_check = services.fetch("cortex").fetch("healthcheck").fetch("test").join(" ")
-abort "Cortex liveness probe must accept authenticated UI responses and reject server errors" unless cortex_check.include?("127.0.0.1:9001/") && cortex_check.include?("$code") && cortex_check.include?("401|403")
+abort "Cortex liveness probe must accept authenticated UI responses and reject server errors" unless cortex_check.include?("127.0.0.1:9001/") && cortex_check.include?("grep -Eq") && cortex_check.include?("401|403")
 cortex_ports = services.fetch("cortex").fetch("ports").join(" ")
 thehive_ports = services.fetch("thehive").fetch("ports").join(" ")
 abort "Cortex must bind to loopback" unless cortex_ports.include?("127.0.0.1:9001")
