@@ -446,7 +446,7 @@ services:
       elasticsearch:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:9001/) && case $code in 2??|3??|401|403) exit 0 ;; *) exit 1 ;; esac"]
+      test: ["CMD-SHELL", "curl -sS -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:9001/ | grep -Eq '^(2[0-9]{2}|3[0-9]{2}|401|403)'"]
       interval: 30s
       timeout: 10s
       retries: 10
