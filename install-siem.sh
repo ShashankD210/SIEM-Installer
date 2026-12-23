@@ -159,7 +159,7 @@ check_resources() {
   log "Free disk on /: ${total_disk_gb}GB | Combined component baseline: ${min_disk_gb}GB (retention may require substantially more)"
 
   if (( total_ram_mb < min_ram_mb )); then
-    warn "RAM (${total_ram_mb}MB) is below the recommended ${min_ram_mb}MB for the selected components."
+    warn "RAM (${total_ram_mb}MB) is below the selected-component baseline of ${min_ram_mb}MB."
     confirm "Continue anyway?" || die "Aborted by user due to insufficient RAM."
   else
     ok "RAM check passed."
