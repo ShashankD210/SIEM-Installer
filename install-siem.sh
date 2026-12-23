@@ -80,7 +80,7 @@ EXAMPLES:
   sudo ./install-siem.sh --wazuh-only              # Wazuh only
   sudo ./install-siem.sh --suricata-only --interface eth0
   sudo ./install-siem.sh --with-case-mgmt          # Full stack incl. TheHive/Cortex
-  sudo ./install-siem.sh --uninstall               # Tear it all down
+  sudo ./install-siem.sh --uninstall --purge-data  # Permanently remove all SIEM data
 
 Log file: ${LOG_FILE}
 EOF
