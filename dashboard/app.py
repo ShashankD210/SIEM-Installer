@@ -95,7 +95,7 @@ def _get_wazuh_api_base():
 def get_wazuh_summary():
     components = _installed_components()
     if "wazuh" not in components:
-        return {"installed": False, "running": False, "url": "https://localhost:9200", "details": {}}
+        return {"installed": False, "running": False, "url": "https://localhost:443", "details": {"services_healthy": False}}
 
     installed = True
     dashboard = _is_service_active("wazuh-dashboard")
@@ -121,8 +121,11 @@ def get_wazuh_summary():
     return {
         "installed": installed,
         "running": running,
-        "url": "https://localhost:9200",
+        "url": "https://localhost:443",
         "details": {
+            "services_healthy": running,
+            "dashboard_url": "https://localhost:443",
+            "indexer_api_url": "https://localhost:9200",
             "dashboard": dashboard,
             "indexer": indexer,
             "manager": manager,
@@ -335,7 +338,7 @@ def get_component_status():
 # System metrics
 # ---------------------------------------------------------------------------
 def get_system_metrics():
-    cpu_percent = psutil.cpu_percent(interval=1)
+    cpu_percent = psutil.cpu_percent(interval=None)
     mem = psutil.virtual_memory()
     disk = psutil.disk_usage("/")
     net = psutil.net_io_counters()
@@ -588,6 +591,8 @@ def add_security_headers(response):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    response.headers.setdefault("Cache-Control", "no-store")
     if request_path_is_api(response):
         response.headers["Cache-Control"] = "no-store"
     return response
@@ -616,4 +621,4 @@ if __name__ == "__main__":
     # default; use a separately secured reverse proxy for remote access.
     host = os.environ.get("SIEM_DASHBOARD_HOST", "127.0.0.1")
     from waitress import serve
-    serve(app, host=host, port=port, threads=8)
+    serve(app, host=host, port=port, threads=8, channel_timeout=30, cleanup_interval=30)
