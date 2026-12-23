@@ -504,10 +504,8 @@ EOF
   (cd "$CASE_MGMT_DIR" && docker compose up -d) | tee -a "$LOG_FILE" \
     || die "Failed to start TheHive/Cortex stack."
 
-  local host_ip
-  host_ip=$(hostname -I | awk '{print $1}')
-  ok "TheHive available at:  http://${host_ip}:9000"
-  ok "Cortex available at:   http://${host_ip}:9001"
+  ok "TheHive available locally at: http://127.0.0.1:9000 (loopback-only; use an authenticated reverse proxy for remote access)"
+  ok "Cortex available locally at:  http://127.0.0.1:9001 (loopback-only; use an authenticated reverse proxy for remote access)"
   log "First-run setup: create the initial org/admin user in TheHive, generate a Cortex API key, then link them via Admin > Organization > Cortex in TheHive."
 
   record_state "case-mgmt"
