@@ -169,26 +169,23 @@ check_resources() {
 }
 
 check_network() {
-  step "Checking network connectivity"
-  local urls=(
-    "https://packages.wazuh.com"
-    "https://archive.ubuntu.com"
-    "https://deb.debian.org"
-    "https://dl.google.com"
-  )
-  local reachable=0
+  step "Checking required package repository connectivity"
+  local distro_url="https://archive.ubuntu.com"
+  [[ "${ID}" != "ubuntu" ]] && distro_url="https://deb.debian.org"
+  local urls=("$distro_url")
+  [[ "$DO_WAZUH" -eq 0 ]] || urls+=("https://packages.wazuh.com")
+  [[ "$DO_CASE_MGMT" -eq 0 ]] || urls+=("https://download.docker.com")
+  local failed=0
   for url in "${urls[@]}"; do
     if curl -fsSL --max-time 10 -o /dev/null "$url"; then
-      log "Network connectivity confirmed via: $url"
-      reachable=1
-      break
+      log "Required package host reachable: $url"
+    else
+      err "Required package host is unreachable: $url"
+      failed=1
     fi
   done
-  if [[ "$reachable" -eq 0 ]]; then
-    warn "Could not reach any known package host. Downloads may fail later."
-  fi
+  [[ "$failed" -eq 0 ]] || die "Required package repositories are not reachable; fix DNS, proxy, or firewall before installing."
 }
-
 detect_interface() {
   if [[ -z "$INTERFACE" ]]; then
     INTERFACE=$(ip route show default | awk '/default/ {print $5; exit}')
