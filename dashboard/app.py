@@ -304,7 +304,7 @@ def get_cortex_status():
 # ---------------------------------------------------------------------------
 def get_component_status():
     status = {
-        "wazuh": {"installed": False, "running": False, "url": "https://localhost:9200"},
+        "wazuh": {"installed": False, "running": False, "url": "https://localhost:443"},
         "suricata": {"installed": False, "running": False, "url": None},
         "thehive": {"installed": False, "running": False, "url": "http://localhost:9000"},
         "cortex": {"installed": False, "running": False, "url": "http://localhost:9001"},
@@ -611,6 +611,16 @@ def request_path_is_api(response):
     from flask import request
     return request.path.startswith("/api/")
 
+
+def _dashboard_bind_host():
+    """Only bind the unauthenticated telemetry dashboard to loopback."""
+    host = _dashboard_bind_host().strip()
+    if host not in {"127.0.0.1", "::1"}:
+        raise SystemExit(
+            "SIEM_DASHBOARD_HOST must be 127.0.0.1 or ::1. "
+            "Use an authenticated HTTPS reverse proxy for remote access."
+        )
+    return host
 
 if __name__ == "__main__":
     import sys
