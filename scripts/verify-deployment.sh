@@ -76,6 +76,16 @@ if command -v docker >/dev/null 2>&1; then
       (cd /opt/case-management && docker compose config --quiet) || fail "TheHive/Cortex Compose configuration is invalid"
       pass "TheHive/Cortex Compose configuration is valid"
       docker compose -f /opt/case-management/docker-compose.yml ps -a
+      if curl --fail --silent --show-error --max-time 5 http://127.0.0.1:9000/api/v1/status/public >/dev/null; then
+        pass "TheHive public readiness endpoint responds"
+      else
+        fail "TheHive public readiness endpoint did not respond"
+      fi
+      if curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 5 http://127.0.0.1:9001/ | grep -Eq '^(2[0-9]{2}|3[0-9]{2}|401|403)'; then
+        pass "Cortex HTTP listener responds (liveness only; API requires authentication)"
+      else
+        fail "Cortex HTTP listener did not respond"
+      fi
       if docker ps -a --format '{{.Names}}|{{.Status}}' | grep -E '^(thehive|cortex|cassandra|elasticsearch)\|.*\(unhealthy\)'; then
         fail "One or more case-management containers are unhealthy"
       fi
