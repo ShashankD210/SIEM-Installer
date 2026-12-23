@@ -410,6 +410,15 @@ install_case_mgmt() {
     ok "Docker already installed."
   fi
 
+  systemctl enable --now docker || die "Docker daemon could not be enabled and started."
+  docker info >/dev/null 2>&1 || die "Docker daemon is not responding."
+  docker_version="$(docker version --format '{{.Server.Version}}' 2>/dev/null | sed 's/[-+].*//')"
+  [[ -n "$docker_version" ]] || die "Could not determine Docker Engine version."
+  dpkg --compare-versions "$docker_version" ge 23.0.15 || die "Docker Engine ${docker_version} is too old; version 23.0.15 or newer is required."
+  compose_version="$(docker compose version --short 2>/dev/null | sed 's/^v//')"
+  [[ -n "$compose_version" ]] || die "Docker Compose v2 plugin is required but was not found."
+  dpkg --compare-versions "$compose_version" ge 2.20.2 || die "Docker Compose ${compose_version} is too old; version 2.20.2 or newer is required."
+
   mkdir -p "$CASE_MGMT_DIR"
   cat > "${CASE_MGMT_DIR}/docker-compose.yml" <<'EOF'
 services:
