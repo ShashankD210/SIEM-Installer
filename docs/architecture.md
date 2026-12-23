@@ -24,6 +24,8 @@ The generated Compose file selects explicit image version tags and defines healt
 
 Elasticsearch security is disabled in the current single-host Compose configuration. Its port is not published on the host and it is intended to be reachable only by the Compose network peers. Do not publish that port or attach untrusted containers to this network. For multi-host or untrusted-container environments, enable authentication/TLS and rework the service configuration before deployment.
 
+Cortex analyzer execution is not fully provisioned by this installer. Cortex requires a separate container-execution backend to run analyzers. The current stack deliberately does not mount the host Docker socket into Cortex because that socket grants root-equivalent control over the host. Design and review an isolated execution service or dedicated worker host before enabling analyzer execution.
+
 ## Common file locations
 
 | Path | Purpose |
