@@ -4,47 +4,42 @@ set -euo pipefail
 
 fail() { printf '[FAIL] %s\n' "$*" >&2; exit 1; }
 pass() { printf '[ OK ] %s\n' "$*"; }
+warn() { printf '[WARN] %s\n' "$*" >&2; }
 
 command -v systemctl >/dev/null 2>&1 || fail "systemctl is required"
 command -v curl >/dev/null 2>&1 || fail "curl is required"
 
 if systemctl is-active --quiet siem-dashboard; then
   pass "siem-dashboard service is active"
+  dashboard_user="$(systemctl show -p User --value siem-dashboard.service 2>/dev/null || true)"
+  [[ "$dashboard_user" == "siem-dashboard" ]] || fail "dashboard service User is '$dashboard_user', expected siem-dashboard"
+  pass "dashboard runs as the dedicated non-root account"
 else
-  printf '[WARN] siem-dashboard service is not active (it may be run manually)\n'
+  warn "siem-dashboard service is not active (it may be run manually)"
 fi
 
-if systemctl is-active --quiet siem-dashboard; then
-  dashboard_user="$(systemctl show -p User --value siem-dashboard.service 2>/dev/null || true)"
-  if [[ "$dashboard_user" == "siem-dashboard" ]]; then
-    pass "dashboard runs as the dedicated non-root account"
-  else
-    fail "dashboard service User is '$dashboard_user', expected siem-dashboard"
-  fi
-  if id -nG siem-dashboard 2>/dev/null | tr ' ' '\\n' | grep -qx docker; then
+if id siem-dashboard >/dev/null 2>&1; then
+  if id -nG siem-dashboard 2>/dev/null | grep -qw docker; then
     fail "dashboard account belongs to the root-equivalent docker group"
+  fi
+  pass "dashboard account is not in the docker group"
+  if runuser -u siem-dashboard -- test -r /run/siem-dashboard/docker-status 2>/dev/null; then
+    pass "dashboard account can read Docker status snapshot"
   else
-    pass "dashboard account is not in the docker group"
+    warn "Docker status snapshot is missing or unreadable by dashboard account"
   fi
 fi
 
 if systemctl is-active --quiet siem-dashboard-docker-status.timer; then
   pass "Docker status refresh timer is active"
 else
-  printf '[WARN] Docker status refresh timer is not active\\n'
-fi
-if id siem-dashboard >/dev/null 2>&1; then
-  if runuser -u siem-dashboard -- test -r /run/siem-dashboard/docker-status 2>/dev/null; then
-    pass "dashboard account can read Docker status snapshot"
-  else
-    printf '[WARN] Docker status snapshot is missing or unreadable by dashboard account\\n'
-  fi
+  warn "Docker status refresh timer is not active"
 fi
 
 if curl --fail --silent --show-error --max-time 5 http://127.0.0.1:9800/api/health >/dev/null; then
   pass "dashboard health endpoint responds on loopback"
 else
-  printf '[WARN] dashboard health endpoint is not reachable at 127.0.0.1:9800\n'
+  warn "dashboard health endpoint is not reachable at 127.0.0.1:9800"
 fi
 
 if command -v docker >/dev/null 2>&1; then
@@ -55,16 +50,28 @@ if command -v docker >/dev/null 2>&1; then
       fail "TheHive/Cortex port is bound to all interfaces; restrict it to loopback or a trusted proxy"
     fi
     pass "No TheHive/Cortex wildcard port binding detected"
+    if [[ -f /opt/case-management/docker-compose.yml ]]; then
+      (cd /opt/case-management && docker compose config --quiet) || fail "TheHive/Cortex Compose configuration is invalid"
+      pass "TheHive/Cortex Compose configuration is valid"
+      docker compose -f /opt/case-management/docker-compose.yml ps -a
+      if docker ps -a --format '{{.Names}}|{{.Status}}' | grep -E '^(thehive|cortex|cassandra|elasticsearch)\|.*\(unhealthy\)'; then
+        fail "One or more case-management containers are unhealthy"
+      fi
+    fi
   else
-    printf '[WARN] Docker CLI exists but the daemon is not responding\n'
+    warn "Docker CLI exists but the daemon is not responding"
   fi
 else
   printf '[INFO] Docker is not installed; skipping container checks\n'
 fi
 
-if ss -ltn 2>/dev/null | grep -E 'LISTEN.+0\.0\.0\.0:9800|LISTEN.+\[::\]:9800'; then
-  fail "Dashboard is listening on a public interface; expected loopback-only binding"
+if command -v ss >/dev/null 2>&1; then
+  if ss -ltn | grep -E 'LISTEN.+0\.0\.0\.0:9800|LISTEN.+\[::\]:9800'; then
+    fail "Dashboard is listening on a public interface; expected loopback-only binding"
+  fi
+  pass "Dashboard is not listening on a wildcard interface"
+else
+  warn "ss is unavailable; unable to verify dashboard listening interfaces"
 fi
-pass "Dashboard is not listening on a wildcard interface (or ss is unavailable)"
 
 printf '\nChecks completed. Review warnings and verify firewall rules, TLS, backups, and SIEM event ingestion separately.\n'
