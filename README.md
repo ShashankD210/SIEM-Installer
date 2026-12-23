@@ -41,7 +41,8 @@ This installs Wazuh + Suricata (default).
 | `--suricata-only` | Install only Suricata + ET Open rules |
 | `--with-case-mgmt` | Also deploy TheHive + Cortex (Docker) |
 | `--interface IFACE` | Network interface for Suricata monitoring |
-| `--uninstall` | Remove all installed components |
+| `--uninstall` | Remove all installed components (requires explicit data purge consent) |
+| `--purge-data` | Explicitly authorize permanent deletion of SIEM data and Docker volumes during uninstall |
 | `--yes, -y` | Assume "yes" to all prompts (non-interactive) |
 
 ### Full Stack Install
@@ -71,7 +72,8 @@ sudo env WAZUH_INSTALLER_SHA512='<128-character trusted SHA-512 digest>' ./insta
 ### Uninstall Everything
 
 ```bash
-sudo ./install-siem.sh --uninstall
+sudo ./install-siem.sh --uninstall --purge-data
+# Type DELETE when prompted to confirm permanent data deletion.
 ```
 
 ## Stop All Services
@@ -86,7 +88,7 @@ sudo systemctl stop suricata
 ### Stop Case Management
 
 ```bash
-cd /opt/case-management 2>/dev/null && sudo docker compose down -v || true
+cd /opt/case-management 2>/dev/null && sudo docker compose stop || true
 sudo systemctl stop docker 2>/dev/null || true
 ```
 
@@ -102,8 +104,10 @@ sudo systemctl stop siem-dashboard 2>/dev/null || true
 ### Using Installer Script
 
 ```bash
-sudo ./install-siem.sh --uninstall --yes
+sudo ./install-siem.sh --uninstall --purge-data --yes
 ```
+
+This permanently removes data and volumes. Back up the host first. Interactive uninstall requires typing `DELETE`; non-interactive uninstall requires the explicit `--purge-data` flag.
 
 This removes:
 - Wazuh packages + data directories + installer state + APT repo
