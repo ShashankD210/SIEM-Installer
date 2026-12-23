@@ -25,8 +25,10 @@ STATE_DIR="/etc/siem-installer"
 CASE_MGMT_DIR="/opt/case-management"
 MIN_RAM_MB_WAZUH=4096
 MIN_RAM_MB_SURICATA=1024
-MIN_RAM_MB_CASE_MGMT=4096
-MIN_DISK_GB=20
+MIN_RAM_MB_CASE_MGMT=12288
+MIN_DISK_GB_WAZUH=20
+MIN_DISK_GB_SURICATA=10
+MIN_DISK_GB_CASE_MGMT=100
 
 # Flags (defaults)
 DO_WAZUH=1
@@ -143,28 +145,28 @@ check_os() {
 
 check_resources() {
   step "Checking system resources"
-  local total_ram_mb total_disk_gb min_ram_mb=0
+  local total_ram_mb total_disk_gb min_ram_mb=0 min_disk_gb=0
 
   total_ram_mb=$(free -m | awk '/^Mem:/{print $2}')
   total_disk_gb=$(df -BG --output=avail / | tail -1 | tr -dc '0-9')
 
-  [[ "$DO_WAZUH" -eq 1 ]]      && min_ram_mb=$(( min_ram_mb > MIN_RAM_MB_WAZUH ? min_ram_mb : MIN_RAM_MB_WAZUH ))
-  [[ "$DO_SURICATA" -eq 1 ]]   && min_ram_mb=$(( min_ram_mb > MIN_RAM_MB_SURICATA ? min_ram_mb : MIN_RAM_MB_SURICATA ))
-  [[ "$DO_CASE_MGMT" -eq 1 ]]  && min_ram_mb=$(( min_ram_mb > MIN_RAM_MB_CASE_MGMT ? min_ram_mb : MIN_RAM_MB_CASE_MGMT ))
+  [[ "$DO_WAZUH" -eq 1 ]]      && (( min_ram_mb += MIN_RAM_MB_WAZUH, min_disk_gb += MIN_DISK_GB_WAZUH ))
+  [[ "$DO_SURICATA" -eq 1 ]]   && (( min_ram_mb += MIN_RAM_MB_SURICATA, min_disk_gb += MIN_DISK_GB_SURICATA ))
+  [[ "$DO_CASE_MGMT" -eq 1 ]]  && (( min_ram_mb += MIN_RAM_MB_CASE_MGMT, min_disk_gb += MIN_DISK_GB_CASE_MGMT ))
 
-  log "Total RAM: ${total_ram_mb}MB | Baseline minimum (not additive): ${min_ram_mb}MB"
-  [[ "$DO_CASE_MGMT" -eq 0 ]] || warn "Case management is memory intensive; provide additional RAM beyond this baseline and monitor host pressure."
-  log "Free disk on /: ${total_disk_gb}GB | Recommended minimum: ${MIN_DISK_GB}GB"
+  log "Total RAM: ${total_ram_mb}MB | Combined component baseline: ${min_ram_mb}MB (add headroom for workload and retention)"
+  [[ "$DO_CASE_MGMT" -eq 0 ]] || warn "The case-management baseline includes TheHive, Cassandra, and Elasticsearch; Cortex and production concurrency require additional RAM. Plan 24GB+ for the complete Wazuh/Suricata/TheHive/Cortex stack."
+  log "Free disk on /: ${total_disk_gb}GB | Combined component baseline: ${min_disk_gb}GB (retention may require substantially more)"
 
   if (( total_ram_mb < min_ram_mb )); then
-    warn "RAM (${total_ram_mb}MB) is below the recommended ${min_ram_mb}MB for the selected components."
+    warn "RAM (${total_ram_mb}MB) is below the selected-component baseline of ${min_ram_mb}MB."
     confirm "Continue anyway?" || die "Aborted by user due to insufficient RAM."
   else
     ok "RAM check passed."
   fi
 
-  if (( total_disk_gb < MIN_DISK_GB )); then
-    warn "Free disk space (${total_disk_gb}GB) is below the recommended ${MIN_DISK_GB}GB."
+  if (( total_disk_gb < min_disk_gb )); then
+    warn "Free disk space (${total_disk_gb}GB) is below the selected-component baseline of ${min_disk_gb}GB."
     confirm "Continue anyway?" || die "Aborted by user due to insufficient disk space."
   else
     ok "Disk space check passed."
@@ -383,6 +385,10 @@ EOF
 install_case_mgmt() {
   step "Installing TheHive + Cortex (Docker Compose) for case management"
 
+  if [[ -f "${CASE_MGMT_DIR}/docker-compose.yml" ]]; then
+    die "An existing case-management Compose project was found at ${CASE_MGMT_DIR}. Refusing to overwrite or implicitly migrate persistent TheHive data. Back up the database, index, and files, then follow the documented version-upgrade procedure."
+  fi
+
   if ! command -v docker &>/dev/null; then
     log "Docker not found, installing..."
     apt-get update -y | tee -a "$LOG_FILE"
@@ -403,6 +409,15 @@ install_case_mgmt() {
   else
     ok "Docker already installed."
   fi
+
+  systemctl enable --now docker || die "Docker daemon could not be enabled and started."
+  docker info >/dev/null 2>&1 || die "Docker daemon is not responding."
+  docker_version="$(docker version --format '{{.Server.Version}}' 2>/dev/null | sed 's/[-+].*//')"
+  [[ -n "$docker_version" ]] || die "Could not determine Docker Engine version."
+  dpkg --compare-versions "$docker_version" ge 23.0.15 || die "Docker Engine ${docker_version} is too old; version 23.0.15 or newer is required."
+  compose_version="$(docker compose version --short 2>/dev/null | sed 's/^v//')"
+  [[ -n "$compose_version" ]] || die "Docker Compose v2 plugin is required but was not found."
+  dpkg --compare-versions "$compose_version" ge 2.20.2 || die "Docker Compose ${compose_version} is too old; version 2.20.2 or newer is required."
 
   mkdir -p "$CASE_MGMT_DIR"
   cat > "${CASE_MGMT_DIR}/docker-compose.yml" <<'EOF'
@@ -440,7 +455,7 @@ services:
       - es-data:/usr/share/elasticsearch/data
 
   cortex:
-    image: thehiveproject/cortex:3.1.7
+    image: thehiveproject/cortex:3.1.8
     restart: unless-stopped
     depends_on:
       elasticsearch:
@@ -460,7 +475,7 @@ services:
       - cortex-data:/data
 
   thehive:
-    image: strangebee/thehive:5.2
+    image: strangebee/thehive:5.8.4
     restart: unless-stopped
     depends_on:
       cassandra:

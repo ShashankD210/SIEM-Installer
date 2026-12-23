@@ -11,6 +11,10 @@ ruby - "$tmp" <<'RUBY'
 require "yaml"
 compose = YAML.safe_load_file(ARGV.fetch(0))
 services = compose.fetch("services")
+cortex_image = services.fetch("cortex").fetch("image")
+thehive_image = services.fetch("thehive").fetch("image")
+abort "Cortex must use the maintained pinned 3.1.8 patch" unless cortex_image == "thehiveproject/cortex:3.1.8"
+abort "TheHive must use the maintained pinned 5.8.4 patch" unless thehive_image == "strangebee/thehive:5.8.4"
 %w[cassandra elasticsearch cortex thehive].each do |name|
   service = services.fetch(name)
   abort "#{name} has no healthcheck" unless service.key?("healthcheck")

@@ -11,8 +11,9 @@ Open-source SIEM stack installer for Debian/Ubuntu. Deploys configurable combina
 
 - Debian 12 or Ubuntu 22.04/24.04 (also supports Debian-based distros like Parrot Security)
 - Root/sudo access
-- 4GB+ RAM (8GB+ recommended for full stack)
-- 20GB+ free disk space
+- 4GB+ RAM for Wazuh-only baseline; 24GB+ recommended for the full Wazuh/Suricata/TheHive/Cortex stack
+- 20GB+ free disk for Wazuh-only baseline; budget at least 130GB for the full stack before accounting for long-term event retention
+- Docker Engine 23.0.15+ and Docker Compose plugin 2.20.2+ when using `--with-case-mgmt`
 - Internet connectivity
 
 ## Python Dependencies (Dashboard)
@@ -68,6 +69,19 @@ sudo ./install-siem.sh --suricata-only --interface eth0 --yes
 ```bash
 sudo env WAZUH_INSTALLER_SHA512='<128-character trusted SHA-512 digest>' ./install-siem.sh --with-case-mgmt --yes
 ```
+
+New case-management deployments use this version set:
+
+| Component | Selected version |
+|---|---:|
+| TheHive | `5.8.4` |
+| Cortex | `3.1.8` |
+| Cassandra | `4.1` |
+| Elasticsearch | `7.17.23` |
+
+TheHive 5.2 is no longer maintained. The selected TheHive 5.8.4 and Cortex 3.1.8 releases are compatible with the selected Elasticsearch 7.x and Cassandra 4.1 versions according to the [upstream compatibility matrix](https://docs.strangebee.com/thehive/installation/software-requirements/). The stack shares one Elasticsearch instance to reduce resource use on a single host; this is not the recommended production topology.
+
+The installer refuses to overwrite an existing `/opt/case-management/docker-compose.yml` because changing TheHive versions can trigger database schema migrations. Back up the database, index, and files, then follow the [official TheHive upgrade guide](https://docs.strangebee.com/thehive/installation/upgrade-from-5.x/) manually before changing an existing deployment.
 
 ### Uninstall Everything
 
