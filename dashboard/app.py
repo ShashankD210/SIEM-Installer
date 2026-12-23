@@ -614,7 +614,7 @@ def request_path_is_api(response):
 
 def _dashboard_bind_host():
     """Only bind the unauthenticated telemetry dashboard to loopback."""
-    host = _dashboard_bind_host().strip()
+    host = os.environ.get("SIEM_DASHBOARD_HOST", "127.0.0.1").strip()
     if host not in {"127.0.0.1", "::1"}:
         raise SystemExit(
             "SIEM_DASHBOARD_HOST must be 127.0.0.1 or ::1. "
@@ -637,6 +637,6 @@ if __name__ == "__main__":
 
     # The dashboard exposes sensitive host and SIEM telemetry. Keep it local by
     # default; use a separately secured reverse proxy for remote access.
-    host = os.environ.get("SIEM_DASHBOARD_HOST", "127.0.0.1")
+    host = _dashboard_bind_host()
     from waitress import serve
     serve(app, host=host, port=port, threads=8, channel_timeout=30, cleanup_interval=30)
