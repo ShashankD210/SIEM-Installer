@@ -313,7 +313,7 @@ them against the host's intended deployment topology.
 
 ### Monitoring accuracy and exposure
 
-- Wazuh alerts are read only from `/var/ossec/logs/alerts/alerts.json`.
+The generated Compose health checks use TheHive's public status endpoint (`/api/v1/status/public`). Cortex's API requires authentication, so its unauthenticated probe is deliberately treated as a liveness check (HTTP response from the local API listener), not proof that Cortex analyzers are configured or usable. Cortex analyzer execution requires a separately designed, least-privilege container execution environment; do not casually mount the host Docker socket into Cortex.\n\n- Wazuh alerts are read only from `/var/ossec/logs/alerts/alerts.json`.
 - Suricata alerts are read only from `/var/log/suricata/eve.json` and filtered
   to EVE records whose `event_type` is `alert`; flow and other telemetry records
   are not counted as alerts.
@@ -325,10 +325,10 @@ them against the host's intended deployment topology.
 - The Wazuh agent count shown by the dashboard is a filesystem-based estimate,
   not an authoritative Wazuh API inventory. Confirm agent totals and connectivity
   in the Wazuh UI/API before using them for operational decisions.
-- The dashboard remains loopback-only by default and API responses disable
-  caching. For remote operator access, place it behind an authenticated HTTPS
-  reverse proxy and restrict access at the network/firewall layer. Do not publish
-  Flask directly to the internet.
+- The dashboard is restricted to `127.0.0.1` or `::1`; attempts to configure a public
+  bind address are rejected at startup. API responses disable caching. For remote
+  operator access, place it behind an authenticated HTTPS reverse proxy and restrict
+  access at the network/firewall layer. Do not publish the dashboard server directly.
 
 ### Production deployment checklist
 
