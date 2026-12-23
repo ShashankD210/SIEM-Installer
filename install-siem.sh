@@ -443,7 +443,7 @@ services:
       elasticsearch:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9001/api/status >/dev/null"]
+      test: ["CMD-SHELL", "curl -sS -o /dev/null --max-time 5 http://127.0.0.1:9001/api/status"]
       interval: 30s
       timeout: 10s
       retries: 10
@@ -466,7 +466,7 @@ services:
       cortex:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/api/status >/dev/null"]
+      test: ["CMD-SHELL", "curl -fsS --max-time 5 http://127.0.0.1:9000/api/v1/status/public >/dev/null"]
       interval: 30s
       timeout: 10s
       retries: 10
