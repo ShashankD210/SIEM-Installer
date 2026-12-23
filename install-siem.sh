@@ -454,6 +454,7 @@ services:
     ports:
       - "127.0.0.1:9001:9001"
     environment:
+      - es_uri=http://elasticsearch:9200
       - job_directory=/tmp/cortex-jobs
     volumes:
       - cortex-data:/data
