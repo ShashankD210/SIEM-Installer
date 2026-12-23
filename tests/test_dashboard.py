@@ -52,6 +52,14 @@ class DashboardSecurityTests(unittest.TestCase):
         self.assertEqual(response.headers.get("Cache-Control"), "no-store")
 
 
+class ComponentNavigationTests(unittest.TestCase):
+    def test_default_wazuh_component_url_uses_dashboard_port(self):
+        with patch.object(dashboard, "_installed_components", return_value=[]):
+            with patch.object(dashboard, "get_docker_status", return_value={"installed": False, "running": False, "containers": []}):
+                status = dashboard.get_component_status()
+        self.assertEqual(status["wazuh"]["url"], "https://localhost:443")
+
+
 class WazuhHealthTests(unittest.TestCase):
     def test_indexer_stopped_means_wazuh_not_healthy(self):
         with patch.object(dashboard, "_installed_components", return_value=["wazuh"]), \
