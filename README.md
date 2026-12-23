@@ -13,6 +13,7 @@ Open-source SIEM stack installer for Debian/Ubuntu. Deploys configurable combina
 - Root/sudo access
 - 4GB+ RAM for Wazuh-only baseline; 24GB+ recommended for the full Wazuh/Suricata/TheHive/Cortex stack
 - 20GB+ free disk for Wazuh-only baseline; budget at least 130GB for the full stack before accounting for long-term event retention
+- Docker Engine 23.0.15+ and Docker Compose plugin 2.20.2+ when using `--with-case-mgmt`
 - Internet connectivity
 
 ## Python Dependencies (Dashboard)
