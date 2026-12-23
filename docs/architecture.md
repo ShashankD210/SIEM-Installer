@@ -1,34 +1,36 @@
 # Architecture
 
-## Components
+## Components and network boundaries
 
-```
-┌──────────────────────────────────────────────┐
-│                    SIEM TOOL                  │
-├─────────────┬────────────────────────────────┤
-│  Wazuh      │  Suricata (IDS)                │
-│  - Indexer  │  - ET Open rules               │
-│  - Server   │  - eve.json → Wazuh            │
-│  - Dashboard│                                │
-├─────────────┴────────────────────────────────┤
-│  TheHive + Cortex (optional case management) │
-│  - Cassandra                                 │
-│  - Elasticsearch                             │
-└──────────────────────────────────────────────┘
-```
+- **Wazuh Manager** processes agent events and rules.
+- **Wazuh Indexer** stores and indexes events; its API commonly listens on HTTPS port `9200`.
+- **Wazuh Dashboard** is the browser UI and commonly listens on HTTPS port `443`. Do not use the Indexer API port as the Dashboard URL.
+- **Suricata** captures traffic on the explicitly selected host interface and writes EVE JSON to `/var/log/suricata/eve.json`.
+- **TheHive + Cortex** are optional and run in a Docker Compose network with Cassandra and Elasticsearch. Host ports `9000` and `9001` bind to `127.0.0.1` only and use HTTP internally. Put them behind an authenticated TLS reverse proxy for remote operator access.
+- **SIEM monitoring dashboard** runs as the dedicated `siem-dashboard` service account, binds to `127.0.0.1:9800`, and reads selected logs through read-only ACLs. It does not receive Docker socket access; container inventory is read from a restricted snapshot refreshed by a separate root-owned oneshot service.
 
-## Data Flow
+## Data flow
 
-1. Suricata inspects network traffic on the configured interface.
+1. Suricata inspects the configured interface.
 2. Alerts and events are written to `/var/log/suricata/eve.json`.
-3. Wazuh agent forwards `eve.json` into Wazuh for correlation and alerting.
-4. Wazuh Dashboard provides unified visualization.
+3. The Wazuh agent reads EVE JSON and forwards events to Wazuh for correlation and alerting.
+4. Wazuh Indexer stores events; Wazuh Dashboard presents them to operators.
+5. The optional case-management stack receives cases/observables through its internal Docker network.
+6. The local monitoring dashboard presents health, selected telemetry, and bounded log tails. It is not a replacement for the Wazuh Dashboard or a secured remote-access gateway.
 
-## File Locations
+## Compose startup and health
+
+The generated Compose file pins explicit image version tags and defines health checks for Cassandra, Elasticsearch, Cortex, and TheHive. Dependency conditions gate dependent service startup on healthy backing services. These checks validate container-level readiness only; verify application login, Cortex integration, alert ingestion, and data persistence after deployment. Production deployments should resolve the selected image tags to approved immutable digests, scan images, and rehearse upgrades.
+
+Elasticsearch security is disabled in the current single-host Compose configuration. Its port is not published on the host and it is intended to be reachable only by the Compose network peers. Do not publish that port or attach untrusted containers to this network. For multi-host or untrusted-container environments, enable authentication/TLS and rework the service configuration before deployment.
+
+## Common file locations
 
 | Path | Purpose |
-|------|---------|
-| `/etc/siem-installer/` | Installer state |
-| `/opt/case-management/` | TheHive + Cortex data |
+|---|---|
+| `/etc/siem-installer/` | Installer state and protected credentials |
+| `/opt/case-management/` | Generated Compose project and Docker volumes metadata |
 | `/var/log/suricata/eve.json` | Suricata events |
-| `/var/ossec/` | Wazuh data and config |
+| `/var/ossec/` | Wazuh data and configuration |
+| `/opt/siem-dashboard/` | Root-owned dashboard application and virtual environment |
+| `/run/siem-dashboard/docker-status` | Read-only container inventory snapshot |
