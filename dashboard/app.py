@@ -81,7 +81,7 @@ def _tail_lines(path, lines):
                 position -= chunk_size
                 stream.seek(position)
                 data = stream.read(chunk_size) + data
-                newline_count = data.count(b"\\n")
+                newline_count = data.count(b"\n")
             return data.decode("utf-8", errors="replace").splitlines()[-limit:]
     except (OSError, ValueError, TypeError):
         return []
