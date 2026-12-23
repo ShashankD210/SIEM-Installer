@@ -25,8 +25,10 @@ STATE_DIR="/etc/siem-installer"
 CASE_MGMT_DIR="/opt/case-management"
 MIN_RAM_MB_WAZUH=4096
 MIN_RAM_MB_SURICATA=1024
-MIN_RAM_MB_CASE_MGMT=4096
-MIN_DISK_GB=20
+MIN_RAM_MB_CASE_MGMT=12288
+MIN_DISK_GB_WAZUH=20
+MIN_DISK_GB_SURICATA=10
+MIN_DISK_GB_CASE_MGMT=100
 
 # Flags (defaults)
 DO_WAZUH=1
@@ -143,18 +145,18 @@ check_os() {
 
 check_resources() {
   step "Checking system resources"
-  local total_ram_mb total_disk_gb min_ram_mb=0
+  local total_ram_mb total_disk_gb min_ram_mb=0 min_disk_gb=0
 
   total_ram_mb=$(free -m | awk '/^Mem:/{print $2}')
   total_disk_gb=$(df -BG --output=avail / | tail -1 | tr -dc '0-9')
 
-  [[ "$DO_WAZUH" -eq 1 ]]      && min_ram_mb=$(( min_ram_mb > MIN_RAM_MB_WAZUH ? min_ram_mb : MIN_RAM_MB_WAZUH ))
-  [[ "$DO_SURICATA" -eq 1 ]]   && min_ram_mb=$(( min_ram_mb > MIN_RAM_MB_SURICATA ? min_ram_mb : MIN_RAM_MB_SURICATA ))
-  [[ "$DO_CASE_MGMT" -eq 1 ]]  && min_ram_mb=$(( min_ram_mb > MIN_RAM_MB_CASE_MGMT ? min_ram_mb : MIN_RAM_MB_CASE_MGMT ))
+  [[ "$DO_WAZUH" -eq 1 ]]      && (( min_ram_mb += MIN_RAM_MB_WAZUH, min_disk_gb += MIN_DISK_GB_WAZUH ))
+  [[ "$DO_SURICATA" -eq 1 ]]   && (( min_ram_mb += MIN_RAM_MB_SURICATA, min_disk_gb += MIN_DISK_GB_SURICATA ))
+  [[ "$DO_CASE_MGMT" -eq 1 ]]  && (( min_ram_mb += MIN_RAM_MB_CASE_MGMT, min_disk_gb += MIN_DISK_GB_CASE_MGMT ))
 
-  log "Total RAM: ${total_ram_mb}MB | Baseline minimum (not additive): ${min_ram_mb}MB"
-  [[ "$DO_CASE_MGMT" -eq 0 ]] || warn "Case management is memory intensive; provide additional RAM beyond this baseline and monitor host pressure."
-  log "Free disk on /: ${total_disk_gb}GB | Recommended minimum: ${MIN_DISK_GB}GB"
+  log "Total RAM: ${total_ram_mb}MB | Combined component baseline: ${min_ram_mb}MB (add headroom for workload and retention)"
+  [[ "$DO_CASE_MGMT" -eq 0 ]] || warn "The case-management baseline includes TheHive, Cassandra, and Elasticsearch; Cortex and production concurrency require additional RAM. Plan 24GB+ for the complete Wazuh/Suricata/TheHive/Cortex stack."
+  log "Free disk on /: ${total_disk_gb}GB | Combined component baseline: ${min_disk_gb}GB (retention may require substantially more)"
 
   if (( total_ram_mb < min_ram_mb )); then
     warn "RAM (${total_ram_mb}MB) is below the recommended ${min_ram_mb}MB for the selected components."
@@ -163,8 +165,8 @@ check_resources() {
     ok "RAM check passed."
   fi
 
-  if (( total_disk_gb < MIN_DISK_GB )); then
-    warn "Free disk space (${total_disk_gb}GB) is below the recommended ${MIN_DISK_GB}GB."
+  if (( total_disk_gb < min_disk_gb )); then
+    warn "Free disk space (${total_disk_gb}GB) is below the selected-component baseline of ${min_disk_gb}GB."
     confirm "Continue anyway?" || die "Aborted by user due to insufficient disk space."
   else
     ok "Disk space check passed."
