@@ -322,8 +322,9 @@ sudo bash scripts/verify-deployment.sh
 
 It checks the dashboard service identity and loopback health endpoint, Wazuh
 and Suricata service state when installed, the Wazuh Dashboard listener, Docker
-daemon availability, Compose configuration and container health, published
-container ports, and whether the dashboard is bound to a wildcard interface. Warnings are not proof of compromise or failure; investigate
+daemon availability, Compose configuration and container health, TheHive's public
+readiness endpoint, Cortex's authenticated-listener liveness, published container
+ports, and whether the dashboard is bound to a wildcard interface. Warnings are not proof of compromise or failure; investigate
 them against the host's intended deployment topology.
 
 ### Monitoring accuracy and exposure
