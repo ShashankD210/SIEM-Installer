@@ -81,7 +81,7 @@ def _tail_lines(path, lines):
                 position -= chunk_size
                 stream.seek(position)
                 data = stream.read(chunk_size) + data
-                newline_count = data.count(b"\\n")
+                newline_count = data.count(b"\n")
             return data.decode("utf-8", errors="replace").splitlines()[-limit:]
     except (OSError, ValueError, TypeError):
         return []
@@ -304,7 +304,7 @@ def get_cortex_status():
 # ---------------------------------------------------------------------------
 def get_component_status():
     status = {
-        "wazuh": {"installed": False, "running": False, "url": "https://localhost:9200"},
+        "wazuh": {"installed": False, "running": False, "url": "https://localhost:443"},
         "suricata": {"installed": False, "running": False, "url": None},
         "thehive": {"installed": False, "running": False, "url": "http://localhost:9000"},
         "cortex": {"installed": False, "running": False, "url": "http://localhost:9001"},
@@ -612,6 +612,16 @@ def request_path_is_api(response):
     return request.path.startswith("/api/")
 
 
+def _dashboard_bind_host():
+    """Only bind the unauthenticated telemetry dashboard to loopback."""
+    host = os.environ.get("SIEM_DASHBOARD_HOST", "127.0.0.1").strip()
+    if host not in {"127.0.0.1", "::1"}:
+        raise SystemExit(
+            "SIEM_DASHBOARD_HOST must be 127.0.0.1 or ::1. "
+            "Use an authenticated HTTPS reverse proxy for remote access."
+        )
+    return host
+
 if __name__ == "__main__":
     import sys
 
@@ -627,6 +637,6 @@ if __name__ == "__main__":
 
     # The dashboard exposes sensitive host and SIEM telemetry. Keep it local by
     # default; use a separately secured reverse proxy for remote access.
-    host = os.environ.get("SIEM_DASHBOARD_HOST", "127.0.0.1")
+    host = _dashboard_bind_host()
     from waitress import serve
     serve(app, host=host, port=port, threads=8, channel_timeout=30, cleanup_interval=30)

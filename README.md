@@ -41,7 +41,8 @@ This installs Wazuh + Suricata (default).
 | `--suricata-only` | Install only Suricata + ET Open rules |
 | `--with-case-mgmt` | Also deploy TheHive + Cortex (Docker) |
 | `--interface IFACE` | Network interface for Suricata monitoring |
-| `--uninstall` | Remove all installed components |
+| `--uninstall` | Remove all installed components (requires explicit data purge consent) |
+| `--purge-data` | Explicitly authorize permanent deletion of SIEM data and Docker volumes during uninstall |
 | `--yes, -y` | Assume "yes" to all prompts (non-interactive) |
 
 ### Full Stack Install
@@ -71,7 +72,8 @@ sudo env WAZUH_INSTALLER_SHA512='<128-character trusted SHA-512 digest>' ./insta
 ### Uninstall Everything
 
 ```bash
-sudo ./install-siem.sh --uninstall
+sudo ./install-siem.sh --uninstall --purge-data
+# Type DELETE when prompted to confirm permanent data deletion.
 ```
 
 ## Stop All Services
@@ -86,7 +88,7 @@ sudo systemctl stop suricata
 ### Stop Case Management
 
 ```bash
-cd /opt/case-management 2>/dev/null && sudo docker compose down -v || true
+cd /opt/case-management 2>/dev/null && sudo docker compose stop || true
 sudo systemctl stop docker 2>/dev/null || true
 ```
 
@@ -102,8 +104,10 @@ sudo systemctl stop siem-dashboard 2>/dev/null || true
 ### Using Installer Script
 
 ```bash
-sudo ./install-siem.sh --uninstall --yes
+sudo ./install-siem.sh --uninstall --purge-data --yes
 ```
+
+This permanently removes data and volumes. Back up the host first. Interactive uninstall requires typing `DELETE`; non-interactive uninstall requires the explicit `--purge-data` flag.
 
 This removes:
 - Wazuh packages + data directories + installer state + APT repo
@@ -302,12 +306,15 @@ After installation, run the read-only verification helper as root:
 sudo bash scripts/verify-deployment.sh
 ```
 
-It checks the dashboard service and loopback health endpoint, Docker daemon
-availability, published container ports, and whether the dashboard is bound to
-a wildcard interface. Warnings are not proof of compromise or failure; investigate
+It checks the dashboard service identity and loopback health endpoint, Wazuh
+and Suricata service state when installed, the Wazuh Dashboard listener, Docker
+daemon availability, Compose configuration and container health, published
+container ports, and whether the dashboard is bound to a wildcard interface. Warnings are not proof of compromise or failure; investigate
 them against the host's intended deployment topology.
 
 ### Monitoring accuracy and exposure
+
+The generated Compose health checks use TheHive's public status endpoint (`/api/v1/status/public`). Cortex's API requires authentication, so its unauthenticated probe is deliberately treated as a liveness check (HTTP response from the local API listener), not proof that Cortex analyzers are configured or usable. Cortex analyzer execution requires a separately designed, least-privilege container execution environment; do not casually mount the host Docker socket into Cortex.
 
 - Wazuh alerts are read only from `/var/ossec/logs/alerts/alerts.json`.
 - Suricata alerts are read only from `/var/log/suricata/eve.json` and filtered
@@ -321,10 +328,10 @@ them against the host's intended deployment topology.
 - The Wazuh agent count shown by the dashboard is a filesystem-based estimate,
   not an authoritative Wazuh API inventory. Confirm agent totals and connectivity
   in the Wazuh UI/API before using them for operational decisions.
-- The dashboard remains loopback-only by default and API responses disable
-  caching. For remote operator access, place it behind an authenticated HTTPS
-  reverse proxy and restrict access at the network/firewall layer. Do not publish
-  Flask directly to the internet.
+- The dashboard is restricted to `127.0.0.1` or `::1`; attempts to configure a public
+  bind address are rejected at startup. API responses disable caching. For remote
+  operator access, place it behind an authenticated HTTPS reverse proxy and restrict
+  access at the network/firewall layer. Do not publish the dashboard server directly.
 
 ### Production deployment checklist
 

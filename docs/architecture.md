@@ -20,9 +20,11 @@
 
 ## Compose startup and health
 
-The generated Compose file pins explicit image version tags and defines health checks for Cassandra, Elasticsearch, Cortex, and TheHive. Dependency conditions gate dependent service startup on healthy backing services. These checks validate container-level readiness only; verify application login, Cortex integration, alert ingestion, and data persistence after deployment. Production deployments should resolve the selected image tags to approved immutable digests, scan images, and rehearse upgrades.
+The generated Compose file selects explicit image version tags and defines health checks for Cassandra, Elasticsearch, Cortex, and TheHive. Dependency conditions gate dependent service startup on healthy backing services. TheHive uses its public `/api/v1/status/public` endpoint. Cortex's API requires authentication, so its unauthenticated HTTP probe establishes listener liveness only, not analyzer readiness. Verify application login, Cortex integration, alert ingestion, and data persistence after deployment. Production deployments should resolve the selected image tags to approved immutable digests, scan images, and rehearse upgrades.
 
 Elasticsearch security is disabled in the current single-host Compose configuration. Its port is not published on the host and it is intended to be reachable only by the Compose network peers. Do not publish that port or attach untrusted containers to this network. For multi-host or untrusted-container environments, enable authentication/TLS and rework the service configuration before deployment.
+
+Cortex analyzer execution is not fully provisioned by this installer. Cortex requires a separate container-execution backend to run analyzers. The current stack deliberately does not mount the host Docker socket into Cortex because that socket grants root-equivalent control over the host. Design and review an isolated execution service or dedicated worker host before enabling analyzer execution.
 
 ## Common file locations
 

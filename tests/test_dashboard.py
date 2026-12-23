@@ -1,6 +1,7 @@
 """Unit tests for SIEM dashboard status helpers."""
 
 import unittest
+import os
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -30,6 +31,33 @@ class LogTailTests(unittest.TestCase):
 
     def test_non_positive_tail_limit_returns_empty(self):
         self.assertEqual(dashboard._tail_lines("/does/not/matter", 0), [])
+
+
+class DashboardSecurityTests(unittest.TestCase):
+    def test_dashboard_bind_host_rejects_public_interfaces(self):
+        with patch.dict(os.environ, {"SIEM_DASHBOARD_HOST": "0.0.0.0"}):
+            with self.assertRaises(SystemExit):
+                dashboard._dashboard_bind_host()
+
+    def test_dashboard_bind_host_accepts_loopback_only(self):
+        with patch.dict(os.environ, {"SIEM_DASHBOARD_HOST": "::1"}):
+            self.assertEqual(dashboard._dashboard_bind_host(), "::1")
+
+    def test_dashboard_security_headers_are_present(self):
+        with dashboard.app.test_client() as client:
+            response = client.get("/")
+        self.assertEqual(response.headers.get("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(response.headers.get("X-Frame-Options"), "DENY")
+        self.assertEqual(response.headers.get("Referrer-Policy"), "no-referrer")
+        self.assertEqual(response.headers.get("Cache-Control"), "no-store")
+
+
+class ComponentNavigationTests(unittest.TestCase):
+    def test_default_wazuh_component_url_uses_dashboard_port(self):
+        with patch.object(dashboard, "_installed_components", return_value=[]):
+            with patch.object(dashboard, "get_docker_status", return_value={"installed": False, "running": False, "containers": []}):
+                status = dashboard.get_component_status()
+        self.assertEqual(status["wazuh"]["url"], "https://localhost:443")
 
 
 class WazuhHealthTests(unittest.TestCase):

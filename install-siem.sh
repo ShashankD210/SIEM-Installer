@@ -33,6 +33,7 @@ DO_WAZUH=1
 DO_SURICATA=1
 DO_CASE_MGMT=0
 DO_UNINSTALL=0
+PURGE_DATA=0
 INTERFACE=""
 ASSUME_YES=0
 
@@ -70,6 +71,7 @@ OPTIONS:
   --interface IFACE     Network interface for Suricata to monitor
                          (default: auto-detected primary interface)
   --uninstall           Remove all components installed by this script
+  --purge-data          Explicitly allow permanent deletion of SIEM data and Docker volumes
   --yes, -y             Assume "yes" to all prompts (non-interactive)
   --help, -h            Show this help message
 
@@ -78,7 +80,7 @@ EXAMPLES:
   sudo ./install-siem.sh --wazuh-only              # Wazuh only
   sudo ./install-siem.sh --suricata-only --interface eth0
   sudo ./install-siem.sh --with-case-mgmt          # Full stack incl. TheHive/Cortex
-  sudo ./install-siem.sh --uninstall               # Tear it all down
+  sudo ./install-siem.sh --uninstall --purge-data  # Permanently remove all SIEM data
 
 Log file: ${LOG_FILE}
 EOF
@@ -95,6 +97,7 @@ parse_args() {
       --with-case-mgmt) DO_CASE_MGMT=1 ;;
       --interface)      INTERFACE="${2:-}"; shift ;;
       --uninstall)      DO_UNINSTALL=1 ;;
+      --purge-data)     PURGE_DATA=1 ;;
       --yes|-y)         ASSUME_YES=1 ;;
       --help|-h)        usage; exit 0 ;;
       *)                die "Unknown option: $1 (use --help for usage)" ;;
@@ -443,7 +446,7 @@ services:
       elasticsearch:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9001/api/status >/dev/null"]
+      test: ["CMD-SHELL", "curl -sS -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:9001/ | grep -Eq '^(2[0-9]{2}|3[0-9]{2}|401|403)'"]
       interval: 30s
       timeout: 10s
       retries: 10
@@ -451,6 +454,7 @@ services:
     ports:
       - "127.0.0.1:9001:9001"
     environment:
+      - es_uri=http://elasticsearch:9200
       - job_directory=/tmp/cortex-jobs
     volumes:
       - cortex-data:/data
@@ -466,7 +470,7 @@ services:
       cortex:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/api/status >/dev/null"]
+      test: ["CMD-SHELL", "curl -fsS --max-time 5 http://127.0.0.1:9000/api/v1/status/public >/dev/null"]
       interval: 30s
       timeout: 10s
       retries: 10
@@ -513,8 +517,14 @@ EOF
 # ---------------------------------------------------------------------------
 uninstall_all() {
   step "Uninstalling SIEM stack components"
-  confirm "This will remove Wazuh, Suricata, and/or TheHive/Cortex and their data. Continue?" \
+  [[ "$PURGE_DATA" -eq 1 ]] || die "Uninstall removes persistent SIEM data and Docker volumes. Re-run with --uninstall --purge-data after backing up the host."
+  confirm "This will permanently remove Wazuh, Suricata, TheHive/Cortex, and their data. Continue?" \
     || die "Uninstall cancelled."
+  if [[ "$ASSUME_YES" -eq 0 ]]; then
+    local confirmation
+    read -rp "Permanent data deletion requested. Type DELETE to continue: " confirmation
+    [[ "$confirmation" == "DELETE" ]] || die "Uninstall cancelled; confirmation phrase did not match."
+  fi
 
   if [[ -f "${STATE_DIR}/installed_components" ]] && grep -q "^case-mgmt$" "${STATE_DIR}/installed_components"; then
     log "Tearing down TheHive/Cortex containers and volumes..."

@@ -35,8 +35,11 @@ jobs:
           sh -n scripts/siem-dashboard-docker-status
           bash -n tests/test-installer-integrity.sh
           bash -n tests/test-compose-template.sh
+          bash -n tests/test-installer-safety.sh
       - name: Run installer integrity tests
         run: bash tests/test-installer-integrity.sh
+      - name: Validate destructive-action safeguards
+        run: bash tests/test-installer-safety.sh
       - name: Validate generated Docker Compose template
         run: bash tests/test-compose-template.sh
       - name: Run unit tests
