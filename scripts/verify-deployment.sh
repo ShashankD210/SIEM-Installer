@@ -42,6 +42,28 @@ else
   warn "dashboard health endpoint is not reachable at 127.0.0.1:9800"
 fi
 
+if [[ -f /etc/siem-installer/installed_components ]] && grep -qx "wazuh" /etc/siem-installer/installed_components; then
+  for service in wazuh-manager wazuh-indexer wazuh-dashboard; do
+    if systemctl is-active --quiet "$service"; then
+      pass "$service is active"
+    else
+      warn "$service is not active"
+    fi
+  done
+  if curl --insecure --fail --silent --show-error --max-time 5 https://127.0.0.1:443/ >/dev/null; then
+    pass "Wazuh Dashboard HTTPS listener responds on port 443"
+  else
+    warn "Wazuh Dashboard HTTPS listener is not reachable on 127.0.0.1:443"
+  fi
+fi
+
+if [[ -f /etc/siem-installer/installed_components ]] && grep -qx "suricata" /etc/siem-installer/installed_components; then
+  if systemctl is-active --quiet suricata; then
+    pass "Suricata service is active"
+  else
+    warn "Suricata service is not active"
+  fi
+fi
 if command -v docker >/dev/null 2>&1; then
   if docker info >/dev/null 2>&1; then
     pass "Docker daemon responds"
