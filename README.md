@@ -313,7 +313,9 @@ them against the host's intended deployment topology.
 
 ### Monitoring accuracy and exposure
 
-The generated Compose health checks use TheHive's public status endpoint (`/api/v1/status/public`). Cortex's API requires authentication, so its unauthenticated probe is deliberately treated as a liveness check (HTTP response from the local API listener), not proof that Cortex analyzers are configured or usable. Cortex analyzer execution requires a separately designed, least-privilege container execution environment; do not casually mount the host Docker socket into Cortex.\n\n- Wazuh alerts are read only from `/var/ossec/logs/alerts/alerts.json`.
+The generated Compose health checks use TheHive's public status endpoint (`/api/v1/status/public`). Cortex's API requires authentication, so its unauthenticated probe is deliberately treated as a liveness check (HTTP response from the local API listener), not proof that Cortex analyzers are configured or usable. Cortex analyzer execution requires a separately designed, least-privilege container execution environment; do not casually mount the host Docker socket into Cortex.
+
+- Wazuh alerts are read only from `/var/ossec/logs/alerts/alerts.json`.
 - Suricata alerts are read only from `/var/log/suricata/eve.json` and filtered
   to EVE records whose `event_type` is `alert`; flow and other telemetry records
   are not counted as alerts.
