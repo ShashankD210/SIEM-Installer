@@ -69,6 +69,19 @@ sudo ./install-siem.sh --suricata-only --interface eth0 --yes
 sudo env WAZUH_INSTALLER_SHA512='<128-character trusted SHA-512 digest>' ./install-siem.sh --with-case-mgmt --yes
 ```
 
+New case-management deployments use this version set:
+
+| Component | Selected version |
+|---|---:|
+| TheHive | `5.8.4` |
+| Cortex | `3.1.8` |
+| Cassandra | `4.1` |
+| Elasticsearch | `7.17.23` |
+
+TheHive 5.2 is no longer maintained. The selected TheHive 5.8.4 and Cortex 3.1.8 releases are compatible with the selected Elasticsearch 7.x and Cassandra 4.1 versions according to the [upstream compatibility matrix](https://docs.strangebee.com/thehive/installation/software-requirements/). The stack shares one Elasticsearch instance to reduce resource use on a single host; this is not the recommended production topology.
+
+The installer refuses to overwrite an existing `/opt/case-management/docker-compose.yml` because changing TheHive versions can trigger database schema migrations. Back up the database, index, and files, then follow the [official TheHive upgrade guide](https://docs.strangebee.com/thehive/installation/upgrade-from-5.x/) manually before changing an existing deployment.
+
 ### Uninstall Everything
 
 ```bash
