@@ -19,5 +19,13 @@ end
   abort "thehive does not wait for #{name} health" unless services.fetch("thehive").fetch("depends_on").fetch(name).fetch("condition") == "service_healthy"
 end
 abort "Cortex must wait for Elasticsearch health" unless services.fetch("cortex").fetch("depends_on").fetch("elasticsearch").fetch("condition") == "service_healthy"
-puts "Compose YAML and health-gated dependencies validated."
+thehive_check = services.fetch("thehive").fetch("healthcheck").fetch("test").join(" ")
+abort "TheHive check must use its unauthenticated public readiness endpoint" unless thehive_check.include?("/api/v1/status/public")
+cortex_check = services.fetch("cortex").fetch("healthcheck").fetch("test").join(" ")
+abort "Cortex liveness probe must not assume unauthenticated API access" unless cortex_check.include?("/api/status") && !cortex_check.include?("curl -fsS")
+cortex_ports = services.fetch("cortex").fetch("ports").join(" ")
+thehive_ports = services.fetch("thehive").fetch("ports").join(" ")
+abort "Cortex must bind to loopback" unless cortex_ports.include?("127.0.0.1:9001")
+abort "TheHive must bind to loopback" unless thehive_ports.include?("127.0.0.1:9000")
+puts "Compose YAML, health endpoints, loopback bindings and dependencies validated."
 RUBY
