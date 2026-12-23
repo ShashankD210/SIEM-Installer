@@ -11,8 +11,8 @@ Open-source SIEM stack installer for Debian/Ubuntu. Deploys configurable combina
 
 - Debian 12 or Ubuntu 22.04/24.04 (also supports Debian-based distros like Parrot Security)
 - Root/sudo access
-- 4GB+ RAM (8GB+ recommended for full stack)
-- 20GB+ free disk space
+- 4GB+ RAM for Wazuh-only baseline; 24GB+ recommended for the full Wazuh/Suricata/TheHive/Cortex stack
+- 20GB+ free disk for Wazuh-only baseline; budget at least 130GB for the full stack before accounting for long-term event retention
 - Internet connectivity
 
 ## Python Dependencies (Dashboard)
