@@ -21,7 +21,7 @@ jobs:
       - name: Install Python dependencies
         run: python -m pip install -r requirements.txt
       - name: Validate Python syntax
-        run: python -m compileall -q dashboard
+        run: python -m compileall -q dashboard tests
       - name: Validate shell syntax
         run: |
           bash -n install-siem.sh
@@ -29,9 +29,15 @@ jobs:
           bash -n scripts/verify-deployment.sh
           bash -n scripts/verify-wazuh-installer.sh
           bash -n scripts/configure-dashboard-access.sh
+          bash -n scripts/install-dashboard.sh
+          bash -n scripts/collect-environment-report.sh
+          bash -n scripts/verify-deployment.sh
           sh -n scripts/siem-dashboard-docker-status
           bash -n tests/test-installer-integrity.sh
+          bash -n tests/test-compose-template.sh
       - name: Run installer integrity tests
         run: bash tests/test-installer-integrity.sh
+      - name: Validate generated Docker Compose template
+        run: bash tests/test-compose-template.sh
       - name: Run unit tests
         run: python -m unittest discover -v

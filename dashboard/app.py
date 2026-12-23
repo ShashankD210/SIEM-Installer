@@ -5,7 +5,6 @@ SIEM Dashboard - Unified monitoring for Wazuh, Suricata, TheHive, and Cortex
 
 import os
 import json
-from collections import deque
 import re
 import subprocess
 import psutil
@@ -40,7 +39,7 @@ def _installed_components():
 # ---------------------------------------------------------------------------
 def _run(cmd, **kwargs):
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=10, **kwargs)
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=5, **kwargs)
         return result
     except Exception:
         return None
@@ -66,17 +65,26 @@ def _docker_run(args):
 
 
 def _tail_lines(path, lines):
-    """Read a bounded number of trailing lines without loading a whole SIEM log."""
+    """Read a bounded tail from disk without scanning the complete log file."""
     try:
-        limit = max(0, int(lines))
+        limit = min(1000, max(0, int(lines)))
         if limit == 0:
             return []
-        with Path(path).open("r", encoding="utf-8", errors="replace") as stream:
-            return [line.rstrip("\r\n") for line in deque(stream, maxlen=limit)]
+        with Path(path).open("rb") as stream:
+            stream.seek(0, os.SEEK_END)
+            position = stream.tell()
+            data = b""
+            newline_count = 0
+            max_bytes = 1024 * 1024
+            while position > 0 and newline_count <= limit and len(data) < max_bytes:
+                chunk_size = min(8192, position, max_bytes - len(data))
+                position -= chunk_size
+                stream.seek(position)
+                data = stream.read(chunk_size) + data
+                newline_count = data.count(b"\\n")
+            return data.decode("utf-8", errors="replace").splitlines()[-limit:]
     except (OSError, ValueError, TypeError):
         return []
-
-
 def _read_file_safe(path, lines=100):
     return _tail_lines(path, lines)
 
@@ -95,7 +103,7 @@ def _get_wazuh_api_base():
 def get_wazuh_summary():
     components = _installed_components()
     if "wazuh" not in components:
-        return {"installed": False, "running": False, "url": "https://localhost:9200", "details": {}}
+        return {"installed": False, "running": False, "url": "https://localhost:443", "details": {"services_healthy": False}}
 
     installed = True
     dashboard = _is_service_active("wazuh-dashboard")
@@ -121,8 +129,11 @@ def get_wazuh_summary():
     return {
         "installed": installed,
         "running": running,
-        "url": "https://localhost:9200",
+        "url": "https://localhost:443",
         "details": {
+            "services_healthy": running,
+            "dashboard_url": "https://localhost:443",
+            "indexer_api_url": "https://localhost:9200",
             "dashboard": dashboard,
             "indexer": indexer,
             "manager": manager,
@@ -335,7 +346,7 @@ def get_component_status():
 # System metrics
 # ---------------------------------------------------------------------------
 def get_system_metrics():
-    cpu_percent = psutil.cpu_percent(interval=1)
+    cpu_percent = psutil.cpu_percent(interval=None)
     mem = psutil.virtual_memory()
     disk = psutil.disk_usage("/")
     net = psutil.net_io_counters()
@@ -588,6 +599,8 @@ def add_security_headers(response):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    response.headers.setdefault("Cache-Control", "no-store")
     if request_path_is_api(response):
         response.headers["Cache-Control"] = "no-store"
     return response
@@ -616,4 +629,4 @@ if __name__ == "__main__":
     # default; use a separately secured reverse proxy for remote access.
     host = os.environ.get("SIEM_DASHBOARD_HOST", "127.0.0.1")
     from waitress import serve
-    serve(app, host=host, port=port, threads=8)
+    serve(app, host=host, port=port, threads=8, channel_timeout=30, cleanup_interval=30)

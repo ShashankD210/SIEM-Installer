@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Extract and structurally validate the Compose YAML embedded in install-siem.sh.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+tmp="$(mktemp)"
+trap 'rm -f "$tmp"' EXIT
+awk '/^services:$/ { copying=1 } copying { if ($0 == "EOF") exit; print }' "$ROOT/install-siem.sh" > "$tmp"
+[[ -s "$tmp" ]] || { echo "Compose template was not found." >&2; exit 1; }
+command -v ruby >/dev/null 2>&1 || { echo "Ruby is required for YAML validation in CI." >&2; exit 1; }
+ruby - "$tmp" <<'RUBY'
+require "yaml"
+compose = YAML.safe_load_file(ARGV.fetch(0))
+services = compose.fetch("services")
+%w[cassandra elasticsearch cortex thehive].each do |name|
+  service = services.fetch(name)
+  abort "#{name} has no healthcheck" unless service.key?("healthcheck")
+end
+%w[cassandra elasticsearch cortex].each do |name|
+  abort "thehive does not wait for #{name} health" unless services.fetch("thehive").fetch("depends_on").fetch(name).fetch("condition") == "service_healthy"
+end
+abort "Cortex must wait for Elasticsearch health" unless services.fetch("cortex").fetch("depends_on").fetch("elasticsearch").fetch("condition") == "service_healthy"
+puts "Compose YAML and health-gated dependencies validated."
+RUBY

@@ -62,9 +62,9 @@
                 <div class="card">
                     <div class="card-header"><h2>Quick Links</h2></div>
                     <div class="links">
-                        <a href="https://localhost:9200" target="_blank" class="link-card" id="link-wazuh"><div class="link-icon">📊</div><div class="link-text"><strong>Wazuh Dashboard</strong><small>Indexer + Server + Dashboard</small></div></a>
-                        <a href="https://localhost:9000" target="_blank" class="link-card" id="link-thehive"><div class="link-icon">🔍</div><div class="link-text"><strong>TheHive</strong><small>Case Management Platform</small></div></a>
-                        <a href="https://localhost:9001" target="_blank" class="link-card" id="link-cortex"><div class="link-icon">🧠</div><div class="link-text"><strong>Cortex</strong><small>Observables Analysis</small></div></a>
+                        <a href="https://127.0.0.1:443" target="_blank" rel="noopener noreferrer" class="link-card" id="link-wazuh"><div class="link-icon">📊</div><div class="link-text"><strong>Wazuh Dashboard</strong><small>Indexer + Server + Dashboard</small></div></a>
+                        <a href="http://127.0.0.1:9000" target="_blank" rel="noopener noreferrer" class="link-card" id="link-thehive"><div class="link-icon">🔍</div><div class="link-text"><strong>TheHive</strong><small>Case Management Platform</small></div></a>
+                        <a href="http://127.0.0.1:9001" target="_blank" rel="noopener noreferrer" class="link-card" id="link-cortex"><div class="link-icon">🧠</div><div class="link-text"><strong>Cortex</strong><small>Observables Analysis</small></div></a>
                     </div>
                 </div>
             </div>
@@ -187,7 +187,7 @@
                 }
                 if (statusEl) {
                     const lines = [];
-                    for (name, info in Object.entries(data.components || {})) {
+                    for (const [name, info] of Object.entries(data.components || {})) {
                         lines.push(`${name}: installed=${info.installed} endpoint=${info.check}`);
                     }
                     if (data.errors && data.errors.length) {
@@ -250,7 +250,7 @@
         function updateWazuh() {
             fetch(noCache('/api/wazuh/status'), {cache: 'no-store'}).then(r => r.json()).then(d => {
                 const details = d.details || {};
-                const text = `Installed: ${d.installed}\nRunning: ${d.running}\nURL: ${d.url}\nDashboard: ${details.dashboard}\nIndexer: ${details.indexer}\nManager: ${details.manager}\nAgents: ${details.agents_total}\nCredentials: ${details.credentials}`;
+                const text = `Installed: ${d.installed}\nRunning: ${d.running}\nDashboard URL: ${d.url}\nIndexer API: ${details.indexer_api_url || 'https://127.0.0.1:9200'}\nDashboard: ${details.dashboard}\nIndexer: ${details.indexer}\nManager: ${details.manager}\nAgents: ${details.agents_total}\nCredentials: ${details.credentials}`;
                 const el = document.getElementById('wazuh-status');
                 if (el) el.textContent = text;
             }).catch(() => document.getElementById('wazuh-status').textContent = 'Failed to load Wazuh status.');

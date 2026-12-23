@@ -51,6 +51,8 @@ class WazuhHealthTests(unittest.TestCase):
             summary = dashboard.get_wazuh_summary()
         self.assertTrue(summary["running"])
         self.assertTrue(summary["details"]["services_healthy"])
+        self.assertEqual(summary["url"], "https://localhost:443")
+        self.assertEqual(summary["details"]["indexer_api_url"], "https://localhost:9200")
 
 
 class DockerStatusTests(unittest.TestCase):

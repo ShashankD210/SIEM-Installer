@@ -164,7 +164,7 @@ A Flask-based web dashboard served by Waitress monitors the SIEM stack in real t
 ./start-dashboard.sh
 ```
 
-Open http://127.0.0.1:9800 in your browser. The dashboard binds to loopback by default because its APIs expose host metrics and security logs. If remote access is required, use an authenticated HTTPS reverse proxy; do not expose the application server directly. If Wazuh Dashboard is also running on port 9200, the SIEM Dashboard uses port 9800 to avoid conflicts.
+Open http://127.0.0.1:9800 in your browser. The monitoring dashboard binds to loopback by default. Wazuh's browser UI is normally https://127.0.0.1:443; port 9200 is the Wazuh Indexer API, not the dashboard UI. TheHive and Cortex are plain HTTP on 127.0.0.1:9000 and :9001 only. For remote access, use an authenticated HTTPS reverse proxy; do not expose application ports directly.
 
 ```bash
 ./start-dashboard.sh 9090
@@ -196,6 +196,8 @@ sudo systemctl enable --now siem-dashboard
 The service runs as the dedicated `siem-dashboard` account, not root. The installer
 provisions read-only ACLs for selected SIEM logs and a separate, sandboxed
 root-owned oneshot service that refreshes a group-readable Docker status snapshot.
+The application uses non-blocking CPU sampling, short subprocess timeouts, bounded
+log-tail reads, no-store API responses, and restrictive response headers.
 The dashboard never receives Docker socket access, sudo rights, or access to
 Wazuh credential archives. The access helper also installs and enables the isolated Docker status service
 and timer. Keep the dashboard's loopback-only bind. For remote access, use an authenticated HTTPS reverse
@@ -340,8 +342,14 @@ them against the host's intended deployment topology.
    vendor script over HTTPS but does not pin a checksum or verify a detached
    signature; treat that as a remaining supply-chain hardening task.
 7. Run the CI workflow and this host-side verification script after changes.
-   CI validates syntax and unit tests; it does not prove the complete SIEM stack
-   works on a production host.
+   CI validates syntax, installer integrity fixtures, and Python unit tests; it
+   does not prove the complete SIEM stack works on a production host.
+8. Treat Compose image tags as version selections, not cryptographic provenance.
+   For production, resolve and pin approved image digests, scan images, and
+   rehearse upgrades against backed-up data.
+9. The installer resource check is a baseline, not a capacity guarantee. Full
+   case-management deployments need materially more RAM, disk IOPS, and retention
+   planning than the baseline check alone can establish.
 
 ## Manual Service Commands
 
