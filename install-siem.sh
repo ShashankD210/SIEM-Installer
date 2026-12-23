@@ -145,11 +145,12 @@ check_resources() {
   total_ram_mb=$(free -m | awk '/^Mem:/{print $2}')
   total_disk_gb=$(df -BG --output=avail / | tail -1 | tr -dc '0-9')
 
-  [[ "$DO_WAZUH" -eq 1 ]]      && (( min_ram_mb += MIN_RAM_MB_WAZUH ))
-  [[ "$DO_SURICATA" -eq 1 ]]   && (( min_ram_mb += MIN_RAM_MB_SURICATA ))
-  [[ "$DO_CASE_MGMT" -eq 1 ]]  && (( min_ram_mb += MIN_RAM_MB_CASE_MGMT ))
+  [[ "$DO_WAZUH" -eq 1 ]]      && min_ram_mb=$(( min_ram_mb > MIN_RAM_MB_WAZUH ? min_ram_mb : MIN_RAM_MB_WAZUH ))
+  [[ "$DO_SURICATA" -eq 1 ]]   && min_ram_mb=$(( min_ram_mb > MIN_RAM_MB_SURICATA ? min_ram_mb : MIN_RAM_MB_SURICATA ))
+  [[ "$DO_CASE_MGMT" -eq 1 ]]  && min_ram_mb=$(( min_ram_mb > MIN_RAM_MB_CASE_MGMT ? min_ram_mb : MIN_RAM_MB_CASE_MGMT ))
 
-  log "Total RAM: ${total_ram_mb}MB | Recommended minimum: ${min_ram_mb}MB"
+  log "Total RAM: ${total_ram_mb}MB | Baseline minimum (not additive): ${min_ram_mb}MB"
+  [[ "$DO_CASE_MGMT" -eq 0 ]] || warn "Case management is memory intensive; provide additional RAM beyond this baseline and monitor host pressure."
   log "Free disk on /: ${total_disk_gb}GB | Recommended minimum: ${MIN_DISK_GB}GB"
 
   if (( total_ram_mb < min_ram_mb )); then
@@ -305,7 +306,8 @@ install_wazuh() {
 
   local host_ip
   host_ip=$(hostname -I | awk '{print $1}')
-  ok "Wazuh Dashboard should be reachable at: https://${host_ip}:9200"
+  ok "Wazuh Dashboard should be reachable at: https://${host_ip}:443 (HTTPS UI)"
+  log "Wazuh Indexer API is normally on port 9200; do not use it as the browser dashboard URL."
 }
 
 # ---------------------------------------------------------------------------
@@ -412,6 +414,12 @@ services:
       - MAX_HEAP_SIZE=1G
       - HEAP_NEWSIZE=256M
       - CASSANDRA_CLUSTER_NAME=thp
+    healthcheck:
+      test: ["CMD-SHELL", "nodetool status | grep -q UN"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 90s
     volumes:
       - cassandra-data:/var/lib/cassandra
 
@@ -422,6 +430,12 @@ services:
       - discovery.type=single-node
       - xpack.security.enabled=false
       - "ES_JAVA_OPTS=-Xms1g -Xmx1g"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9200/_cluster/health >/dev/null"]
+      interval: 20s
+      timeout: 10s
+      retries: 10
+      start_period: 90s
     volumes:
       - es-data:/usr/share/elasticsearch/data
 
@@ -429,7 +443,14 @@ services:
     image: thehiveproject/cortex:3.1.7
     restart: unless-stopped
     depends_on:
-      - elasticsearch
+      elasticsearch:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9001/api/status >/dev/null"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
     ports:
       - "127.0.0.1:9001:9001"
     environment:
@@ -441,9 +462,18 @@ services:
     image: strangebee/thehive:5.2
     restart: unless-stopped
     depends_on:
-      - cassandra
-      - elasticsearch
-      - cortex
+      cassandra:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+      cortex:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/api/status >/dev/null"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 180s
     ports:
       - "127.0.0.1:9000:9000"
     command:
@@ -529,9 +559,9 @@ print_summary() {
 
   echo ""
   echo "  Components installed:"
-  [[ "$DO_WAZUH" -eq 1 ]]      && echo "    - Wazuh (Indexer + Server + Dashboard) -> https://${host_ip}:9200"
+  [[ "$DO_WAZUH" -eq 1 ]]      && echo "    - Wazuh Dashboard -> https://${host_ip}:443 (Indexer API: https://${host_ip}:9200)"
   [[ "$DO_SURICATA" -eq 1 ]]   && echo "    - Suricata (interface: ${INTERFACE}) + ET Open rules"
-  [[ "$DO_CASE_MGMT" -eq 1 ]]  && echo "    - TheHive -> http://${host_ip}:9000   |   Cortex -> http://${host_ip}:9001"
+  [[ "$DO_CASE_MGMT" -eq 1 ]]  && echo "    - TheHive -> http://127.0.0.1:9000   |   Cortex -> http://127.0.0.1:9001 (loopback only)"
   echo ""
   echo "  Log file:       ${LOG_FILE}"
   echo "  Installed list: ${STATE_DIR}/installed_components"
